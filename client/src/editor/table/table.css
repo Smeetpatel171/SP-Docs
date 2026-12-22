@@ -1,0 +1,1260 @@
+/*
+ * The table's settings on the page (YAZ-3758, YAZ-3696 D3 / D7 / D8; CONTRACTS rule 41a). A cell
+ * carries `data-fill` and `data-color` (its own `toDOM`); the table block carries `data-table-*`
+ * and the border custom properties (`tableStyle.ts`, a node decoration). Scoped under
+ * `.milkdown .ProseMirror` so it wins over Crepe's table.css, which loads after it.
+ *
+ * Order matters at equal weight: header, then stripes, then fills, so a filled cell keeps its fill.
+ * Each sets the cell's `--table-cell-tint`; one rule paints it (a frozen cell, over the page colour).
+ * The colours, the header row's variables and the rules a card's table shares are in `cardTable.css`, which loads
+ * just before this file (`tableStyle.ts`).
+ */
+
+/* A narrow column (YAZ-4791, `data-narrow` under 56 px, `tableStyle.ts`): 4 px padding, so a column of numbers can be
+   dragged close to them. */
+.milkdown .ProseMirror .milkdown-table-block :is(th, td)[data-narrow] {
+  padding-left: 4px;
+  padding-right: 4px;
+}
+
+/* The header row's Align (YAZ-4794): the table's own, else Settings' (on `.app`, or the vault's on its surface,
+   YAZ-5487: `--table-header-aligned`, the nearest wins). `!important`, as GFM's column alignment and a cell's own are
+   inline `text-align` (`tableStyle.ts`); the row's choice is for every header cell. */
+.milkdown .ProseMirror .milkdown-table-block[data-table-header-align]:not([data-table-header-align='follow']) th {
+  text-align: var(--table-header-align) !important;
+}
+@container style(--table-header-aligned: on) {
+}
+
+/* A subheader cell: the tint, weight and text colour of the parts above (Medium, Bold, Full by default). Before the
+   stripes and the fills (Order matters): a cell's own fill and text colour still win. */
+.milkdown .ProseMirror .milkdown-table-block td[data-subhead] {
+  --table-cell-tint: color-mix(in srgb, var(--table-subheader-hue, var(--crepe-color-on-background)) calc(var(--table-subheader-strength, 12) * var(--table-subheader-scale, 1) * 1%), transparent);
+  font-weight: var(--table-subheader-weight, bold);
+  color: var(--table-subheader-ink, var(--table-subheader-auto-ink, color-mix(in srgb, var(--fg-muted) calc(var(--table-subheader-mute, 0) * 100%), currentColor)));
+}
+.milkdown .ProseMirror .milkdown-table-block:where([data-table-subheader-color^='#']:not([data-table-subheader-strength='off'])) td[data-subhead] {
+  --table-cell-tint: var(--table-subheader-hue);
+}
+@container style(--table-subheader-hex: on) {
+  .milkdown .ProseMirror .milkdown-table-block:where(:not([data-table-subheader-color]):not([data-table-subheader-strength='off'])) td[data-subhead] {
+    --table-cell-tint: var(--table-subheader-hue);
+  }
+}
+
+.milkdown .ProseMirror .milkdown-table-block[data-table-subheader-align]:not([data-table-subheader-align='follow']) td[data-subhead] {
+  text-align: var(--table-subheader-align) !important;
+}
+@container style(--table-subheader-aligned: on) {
+  .milkdown .ProseMirror .milkdown-table-block:not([data-table-subheader-align]) td[data-subhead] {
+    text-align: var(--table-subheader-align) !important;
+  }
+}
+
+/* A sticky subheader row (Settings' default on `.app`, the table's own `data-table-sticky-subheaders` first) paints its
+   tint over the page colour, as a frozen row does, so the rows it moves over do not show through; under the frozen
+   rows (z-index 2). Its `translateY` is a Web Animation on the row (`tableSubhead.ts`). */
+.milkdown .ProseMirror .milkdown-table-block .table-subhead-row {
+  position: relative;
+  z-index: 1;
+}
+
+/* YAZ-5487: Settings' default is `--table-sticky-subheaders` on `.app`, or the vault's on its surface; the table's own
+   sets it on its block, nearer (the nearest wins). */
+.milkdown .ProseMirror .milkdown-table-block[data-table-sticky-subheaders='on'] { --table-sticky-subheaders: on; }
+.milkdown .ProseMirror .milkdown-table-block[data-table-sticky-subheaders='off'] { --table-sticky-subheaders: off; }
+@container style(--table-sticky-subheaders: on) {
+  .milkdown .ProseMirror .milkdown-table-block .table-subhead-row > td {
+    background-color: var(--bg);
+    background-image: var(--table-page-mark, none), var(--table-open-ring, none), var(--table-band, none), var(--table-past, none), linear-gradient(var(--table-cell-tint, transparent), var(--table-cell-tint, transparent));
+  }
+}
+
+/* THE CHEVRON'S PLACE (the YAZ-4899 demo approved it): inside the subheader row's first cell, before its text, floated so
+   the text flows after it. This one rule and `chevronWidget` in `tableSubhead.ts` place it. Down when open, right when
+   the section is collapsed. The widget sits in the cell BEFORE its first paragraph, whose own 4 px top padding puts the
+   text's first line 4 px under the cell's content edge: the same 4 px on top, then as tall as one line of the cell's
+   text (`1lh`) with the glyph centred in it, so it sits on the middle of the text at any font size or zoom (the
+   YAZ-4820 checker: it sat 6 px high; measured 0 px off in the built app after this). */
+.milkdown .ProseMirror .milkdown-table-block .table-subhead-chevron {
+  float: left;
+  display: flex;
+  align-items: center;
+  width: 16px;
+  height: 1lh;
+  margin: 4px 4px 0 -4px;
+  cursor: pointer;
+  color: var(--fg-muted);
+  user-select: none;
+}
+
+.milkdown .ProseMirror .milkdown-table-block .table-subhead-chevron > svg {
+  width: 16px;
+  height: 16px;
+  display: block;
+  transition: transform 120ms ease;
+}
+
+.milkdown .ProseMirror .milkdown-table-block .table-subhead-chevron[data-collapsed] > svg {
+  transform: rotate(-90deg);
+}
+
+/* "· 12 rows" after the collapsed subheader row's text: quiet, never selected, never edited. */
+.milkdown .ProseMirror .milkdown-table-block .table-subhead-count {
+  color: var(--fg-muted);
+  font-weight: 400;
+  font-size: 12px;
+  white-space: nowrap;
+  user-select: none;
+}
+
+/* Stripes: every second body row. Row 1 of the tbody is the header row. A table with subheader rows (`data-table-subheads`)
+   starts them again after each subheader row (YAZ-4899): `table-stripe-row` from `tableSubhead.ts` in place of `nth-child`.
+   YAZ-5938: the same weight as a fill (4 classes, 1 element; the rest in `:where`), so the fills after it win on a
+   striped row (`tableFillWinsCss.test.ts`). It was heavier, and a fill on row 3, 5, … did not show. */
+.milkdown .ProseMirror .milkdown-table-block[data-table-stripes]:where(:not([data-table-subheads])) :where(tr:nth-child(2n + 3)) > td,
+.milkdown .ProseMirror .milkdown-table-block[data-table-stripes]:where([data-table-subheads]) :where(.table-stripe-row) > td {
+  --table-cell-tint: color-mix(in srgb, var(--crepe-color-on-background) 4%, transparent);
+}
+
+/* Fills and text colours: a name, or a custom `#rrggbb` from the cell's own `--table-fill-custom` /
+   `--table-text-custom` (YAZ-3817). A custom fill draws at `--table-fill-wash`, a custom text colour as picked. A Super
+   table view's cells (`.super-view`, `super/superTable.css`) wear the same rules (YAZ-4834 P17). */
+.milkdown .ProseMirror :is(.milkdown-table-block, .super-view) :is(th, td)[data-fill='red'] { --table-cell-tint: var(--table-fill-red); }
+.milkdown .ProseMirror :is(.milkdown-table-block, .super-view) :is(th, td)[data-fill='orange'] { --table-cell-tint: var(--table-fill-orange); }
+.milkdown .ProseMirror :is(.milkdown-table-block, .super-view) :is(th, td)[data-fill='yellow'] { --table-cell-tint: var(--table-fill-yellow); }
+.milkdown .ProseMirror :is(.milkdown-table-block, .super-view) :is(th, td)[data-fill='green'] { --table-cell-tint: var(--table-fill-green); }
+.milkdown .ProseMirror :is(.milkdown-table-block, .super-view) :is(th, td)[data-fill='teal'] { --table-cell-tint: var(--table-fill-teal); }
+.milkdown .ProseMirror :is(.milkdown-table-block, .super-view) :is(th, td)[data-fill='blue'] { --table-cell-tint: var(--table-fill-blue); }
+.milkdown .ProseMirror :is(.milkdown-table-block, .super-view) :is(th, td)[data-fill='purple'] { --table-cell-tint: var(--table-fill-purple); }
+.milkdown .ProseMirror :is(.milkdown-table-block, .super-view) :is(th, td)[data-fill='pink'] { --table-cell-tint: var(--table-fill-pink); }
+.milkdown .ProseMirror :is(.milkdown-table-block, .super-view) :is(th, td)[data-fill='grey'] { --table-cell-tint: var(--table-fill-grey); }
+.milkdown .ProseMirror :is(.milkdown-table-block, .super-view) :is(th, td)[data-fill='brown'] { --table-cell-tint: var(--table-fill-brown); }
+.milkdown .ProseMirror :is(.milkdown-table-block, .super-view) :is(th, td)[data-fill^='#'] { --table-cell-tint: var(--table-fill-custom); }
+.milkdown .ProseMirror :is(.milkdown-table-block, .super-view) :is(th, td)[data-fill-tone='dark'] { color: #ffffff; }
+.milkdown .ProseMirror :is(.milkdown-table-block, .super-view) :is(th, td)[data-fill-tone='light'] { color: #111111; }
+
+.milkdown .ProseMirror :is(.milkdown-table-block, .super-view) :is(th, td)[data-color='red'] { color: var(--table-text-red); }
+.milkdown .ProseMirror :is(.milkdown-table-block, .super-view) :is(th, td)[data-color='orange'] { color: var(--table-text-orange); }
+.milkdown .ProseMirror :is(.milkdown-table-block, .super-view) :is(th, td)[data-color='yellow'] { color: var(--table-text-yellow); }
+.milkdown .ProseMirror :is(.milkdown-table-block, .super-view) :is(th, td)[data-color='green'] { color: var(--table-text-green); }
+.milkdown .ProseMirror :is(.milkdown-table-block, .super-view) :is(th, td)[data-color='teal'] { color: var(--table-text-teal); }
+.milkdown .ProseMirror :is(.milkdown-table-block, .super-view) :is(th, td)[data-color='blue'] { color: var(--table-text-blue); }
+.milkdown .ProseMirror :is(.milkdown-table-block, .super-view) :is(th, td)[data-color='purple'] { color: var(--table-text-purple); }
+.milkdown .ProseMirror :is(.milkdown-table-block, .super-view) :is(th, td)[data-color='pink'] { color: var(--table-text-pink); }
+.milkdown .ProseMirror :is(.milkdown-table-block, .super-view) :is(th, td)[data-color='grey'] { color: var(--table-text-grey); }
+.milkdown .ProseMirror :is(.milkdown-table-block, .super-view) :is(th, td)[data-color='brown'] { color: var(--table-text-brown); }
+.milkdown .ProseMirror :is(.milkdown-table-block, .super-view) :is(th, td)[data-color^='#'] { color: var(--table-text-custom); }
+
+/* A table on a bullet's marker line (YAZ-3805, `slashMenu.ts`): the item's first child, after the fold
+   arrow when there is one. No top margin, so the header row is level with the marker. The zoom pill's
+   zero-height anchor (YAZ-4091) goes right before it. */
+.milkdown .milkdown-list-item-block > li > .children > .content-dom > .milkdown-table-block:is(:first-child, .outline-toggle + *, :is(:first-child, .outline-toggle + *).table-zoom-anchor + *) {
+  margin-top: 0;
+}
+
+/* Bullets in a cell and in an open cell note card are compact (the YAZ-3818 demo): space is short there. Each setting
+   moves one thing (Settings › Tables › All tables, set on `.app`): `--cell-bullet-indent` is the step from a level to its
+   child (20px), `--cell-bullet-gap` the space from the dot's column to the text (4px); the dot's column is a fixed
+   16px. bullets.css, guideLines.css and bulletThreading.css read `--list-indent`, `--list-label-gap` and
+   `--list-gutter`, so the dots, the guide lines and the thread move together; Crepe's li gap is a fixed 10px, so it
+   reads the gap here too. */
+.milkdown .ProseMirror :is(.milkdown-table-block :is(th, td), .cell-note--open) {
+  --list-label-gap: var(--cell-bullet-gap, 4px);
+  --list-indent: var(--cell-bullet-indent, 20px);
+  --list-gutter: 16px;
+}
+
+.milkdown .ProseMirror :is(.milkdown-table-block :is(th, td), .cell-note--open) .milkdown-list-item-block > li {
+  gap: var(--list-label-gap);
+}
+
+/* Row height: Crepe's cells are 4px top and bottom (normal). */
+.milkdown .ProseMirror .milkdown-table-block[data-table-height='compact'] :is(th, td) {
+  padding-block: 1px;
+}
+
+.milkdown .ProseMirror .milkdown-table-block[data-table-height='tall'] :is(th, td) {
+  padding-block: 10px;
+}
+
+/* Vertical alignment (YAZ-4166, D10): the table's default on its cells (prosemirror-tables' own is top). A cell's
+   own value is a `vertical-align` in its style, so it wins. Only `vertical-align`: a frozen cell keeps `sticky`. */
+.milkdown .ProseMirror .milkdown-table-block[data-table-valign='middle'] :is(th, td) {
+  vertical-align: middle;
+}
+
+.milkdown .ProseMirror .milkdown-table-block[data-table-valign='bottom'] :is(th, td) {
+  vertical-align: bottom;
+}
+
+/* Clip (YAZ-4900): one line per cell paragraph, cut with an ellipsis: plain lines, and bullet, sub-bullet and to-do
+   lines too (every `p` in the cell). Settings' default is on `.app` (`--table-text`; the vault's on its surface, YAZ-5487),
+   the table's own `data-table-nowrap` (Clip) / `data-table-wrap` (Wrap) wins over it, and a column's own `data-cell-text`
+   on its cells wins over both. A caret in a clipped cell keeps the one line and scrolls it sideways. A cut cell shows its
+   full text on hover as a card (`cellNotePreview.ts`, YAZ-4901). */
+/* YAZ-5487: the table's own Wrap or Clip sets `--table-text` on its block, nearer than Settings' (the nearest wins). */
+.milkdown .ProseMirror .milkdown-table-block[data-table-nowrap] { --table-text: clip; }
+.milkdown .ProseMirror .milkdown-table-block[data-table-wrap] { --table-text: wrap; }
+@container style(--table-text: clip) {
+  .milkdown .ProseMirror .milkdown-table-block :is(th, td):not([data-cell-text='wrap']) p {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+.milkdown .ProseMirror .milkdown-table-block :is(th, td)[data-cell-text='clip'] p {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding-right: var(--table-clip-pad, 0);
+}
+
+/* A clipped cell with a note keeps 10 px free at its right (YAZ-4901 item 11), so the "…" ends before the corner
+   triangle and never runs under it; the same for the cell under the pointer while the cell note button shows over its
+   corner (`cellNoteButton.ts`, the editor's `.milkdown` box). A wrapped cell's line has no padding to lose (`0`). */
+.milkdown .ProseMirror .milkdown-table-block :is(th, td).has-cell-note,
+.milkdown:has(> .cell-note-button[data-show='true']) .ProseMirror .milkdown-table-block :is(th, td):hover {
+  --table-clip-pad: 10px;
+}
+
+/* Fill down (YAZ-3765, S4): the handle sits inside the corner of the bottom-right selected cell
+   (the table clips its edge), above the selected-cell wash. Hidden in a read-only view (R3). The
+   handle and the range line are the app's accent (app.css `--accent`, the active tab's colour). */
+.milkdown .ProseMirror .milkdown-table-block .table-fill-handle {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  z-index: 3;
+  width: 7px;
+  height: 7px;
+  box-sizing: border-box;
+  border: 1px solid var(--crepe-color-background);
+  background-color: var(--accent);
+  cursor: crosshair;
+}
+
+.milkdown .ProseMirror:is([contenteditable='false'], [data-read-only]) .table-fill-handle {
+  display: none;
+}
+
+/* The fill range while the handle drags: a dashed line on its outer edges. */
+.milkdown .ProseMirror .milkdown-table-block [data-fill-target]::before {
+  content: '';
+  position: absolute;
+  inset: -1px;
+  z-index: 3;
+  border: 0 dashed var(--accent);
+  pointer-events: none;
+}
+
+.milkdown .ProseMirror .milkdown-table-block [data-fill-target~='top']::before { border-top-width: 2px; }
+.milkdown .ProseMirror .milkdown-table-block [data-fill-target~='bottom']::before { border-bottom-width: 2px; }
+.milkdown .ProseMirror .milkdown-table-block [data-fill-target~='left']::before { border-left-width: 2px; }
+.milkdown .ProseMirror .milkdown-table-block [data-fill-target~='right']::before { border-right-width: 2px; }
+
+/* Frozen rows and columns (YAZ-3769, S3, `tableFreeze.ts`). Columns stick inside the table block's
+   sideways scroll, at the widths of the columns before them. Rows move down by the offset that keeps
+   them at the top of the note (the folder page's method, by a Web Animation). Both paint their tint over the page colour,
+   so the cells under them do not show through; a frozen row stands above the sticky columns. */
+
+/* A frozen table separates its borders (YAZ-3788). With `collapse` the table paints each border at the
+   rows' first place, and no moved cell paints the 1px band at its edge: the rows under it showed
+   through. Separated, each cell draws its bottom and right border over its own background (the first
+   row and the first column also the top and left), so the lines are still one border wide. `clip`, not
+   prosemirror-tables' `hidden`: `hidden` makes the table the sticky cells' scroll box, so the frozen
+   columns never stuck in the block's sideways scroll. */
+.milkdown .ProseMirror .milkdown-table-block[data-table-frozen] table {
+  border-collapse: separate;
+  border-spacing: 0;
+  overflow: clip;
+}
+
+.milkdown .ProseMirror .milkdown-table-block[data-table-frozen] :is(th, td) {
+  border-top-width: 0;
+  border-left-width: 0;
+}
+
+.milkdown .ProseMirror .milkdown-table-block[data-table-frozen] tr:first-child > * {
+  border-top-width: var(--table-border-width, 1px);
+}
+
+.milkdown .ProseMirror .milkdown-table-block[data-table-frozen] tr > :first-child {
+  border-left-width: var(--table-border-width, 1px);
+}
+
+.milkdown .ProseMirror .milkdown-table-block[data-table-frozen] :is(th, td).table-frozen-col-end {
+  border-right-width: 3px;
+  border-right-color: color-mix(in srgb, var(--crepe-color-outline) min(100%, calc(var(--table-border-darkness, 20%) + 40%)), transparent);
+}
+
+/* A frozen row's `translateY` is a Web Animation on the row (`tableFreeze.ts`, YAZ-3792), not a custom
+   property here: one on the block restyled every cell of the table on each scroll. */
+.milkdown .ProseMirror .milkdown-table-block .table-frozen-row {
+  position: relative;
+  z-index: 2;
+}
+
+/* Sticky only while the block scrolls sideways (`data-table-scrolls`, YAZ-3790): each sticky cell costs
+   the browser work on every layout, about 2 ms a key for 1,000 cells. A table that fits needs none.
+   The same for `z-index`, which lifts a sticky cell over the cells that scroll under it: 1,000 stacked
+   cells cost 2–6 ms of paint work on each scroll frame (YAZ-3792). */
+.milkdown .ProseMirror .milkdown-table-block[data-table-scrolls] :is(th, td).table-frozen-col {
+  position: sticky;
+  left: var(--table-frozen-left, 0px);
+  z-index: 1;
+}
+
+.milkdown .ProseMirror .milkdown-table-block :is(.table-frozen-row > *, .table-frozen-col) {
+  background-color: var(--bg);
+  background-image: var(--table-page-mark, none), var(--table-open-ring, none), var(--table-band, none), var(--table-past, none), linear-gradient(var(--table-cell-tint, transparent), var(--table-cell-tint, transparent));
+}
+
+/* Calendar tables (YAZ-4162 D2, D6, D14, `tableCalendar.ts`). The now row carries `--table-now` (0–1, how far
+   down its slot now is). Its cells paint the mark as background layers, so no cell changes its `position` and a
+   frozen cell stays sticky; `::after` is the selected-cell wash and `::before` the fill-down range. The line is 2px
+   red with a dot in column A; the tint is a light red over the cell's own fill. `data-table-now` on `.app`
+   (Settings › Tables › Calendar tables) picks the line (the default), the tint or both: a change restyles, no decoration. */
+.milkdown .ProseMirror .milkdown-table-block .table-now-row {
+  --table-now-colour: var(--table-text-red);
+  --table-now-at: calc(var(--table-now, 0) * 100%);
+  --table-now-line: linear-gradient(to bottom, transparent calc(var(--table-now-at) - 1px), var(--table-now-colour) calc(var(--table-now-at) - 1px), var(--table-now-colour) calc(var(--table-now-at) + 1px), transparent calc(var(--table-now-at) + 1px));
+  --table-now-dot: radial-gradient(circle 4px at 4px var(--table-now-at), var(--table-now-colour) 3.5px, transparent 4px);
+  --table-now-tint: none;
+}
+
+/* Mark the current time (D6): `--table-now-mark` on `.app`, or the vault's on its surface (YAZ-5487, nearest wins). */
+@container style(--table-now-mark: tint) {
+  .milkdown .ProseMirror .milkdown-table-block .table-now-row {
+    --table-now-line: none;
+    --table-now-dot: none;
+  }
+}
+
+@container style(--table-now-mark: tint) or style(--table-now-mark: both) {
+  .milkdown .ProseMirror .milkdown-table-block .table-now-row {
+    --table-now-tint: linear-gradient(color-mix(in srgb, var(--table-now-colour) 12%, transparent), color-mix(in srgb, var(--table-now-colour) 12%, transparent));
+  }
+}
+
+.milkdown .ProseMirror .milkdown-table-block .table-now-row > * {
+  background-image: var(--table-page-mark, none), var(--table-open-ring, none), var(--table-now-line), var(--table-now-tint), var(--table-band, none), var(--table-now-under, none);
+}
+
+.milkdown .ProseMirror .milkdown-table-block .table-now-row > :first-child {
+  background-image: var(--table-page-mark, none), var(--table-open-ring, none), var(--table-now-dot), var(--table-now-line), var(--table-now-tint), var(--table-band, none), var(--table-now-under, none);
+}
+
+/* A frozen cell paints its tint as a layer over the page colour (above): it stays under the mark. */
+.milkdown .ProseMirror .milkdown-table-block :is(.table-now-row > .table-frozen-col, .table-now-row.table-frozen-row > *) {
+  --table-now-under: linear-gradient(var(--table-cell-tint, transparent), var(--table-cell-tint, transparent));
+}
+
+/* The next time slot (YAZ-5541, `tableCalendar.ts`'s `table-next-row`): Settings › Calendar tables › Shade the next time
+   slot (`--table-next-shade`, the vault's, nearest wins) tints it as the now tint does (12%), in `--table-next-colour`
+   (the now mark's red by default). The row is never past, so its tint takes the past shade's layer of the cell rules. */
+@container style(--table-next-shade: on) {
+  .milkdown .ProseMirror .milkdown-table-block .table-next-row > :is(th, td) {
+    --table-past: linear-gradient(color-mix(in srgb, var(--table-next-colour, var(--table-text-red)) 12%, transparent), color-mix(in srgb, var(--table-next-colour, var(--table-text-red)) 12%, transparent));
+  }
+}
+
+/* Past rows: grey text, over a cell's own text colour; marks keep theirs (D14, `--table-dim-past`, YAZ-5487). `shade` also
+   lays a light shade (`--table-past-shade`, Settings › Calendar tables › Shade darkness, the YAZ-4163 demo) over the
+   cell's fill and under the row band: the `--table-past` layer of the two cell rules above. */
+@container style(--table-dim-past: text) or style(--table-dim-past: shade) {
+  .milkdown .ProseMirror .milkdown-table-block .table-past-row > :is(th, td) {
+    color: var(--fg-muted);
+  }
+}
+
+@container style(--table-dim-past: shade) {
+  .milkdown .ProseMirror .milkdown-table-block .table-past-row > :is(th, td) {
+    --table-past: linear-gradient(color-mix(in srgb, var(--crepe-color-on-background) var(--table-past-shade, 6%), transparent), color-mix(in srgb, var(--crepe-color-on-background) var(--table-past-shade, 6%), transparent));
+  }
+}
+
+/* The table zoom (YAZ-4091, D13, `tableZoomPill.tsx`). The table's own zoom is CSS `zoom` on the block's content
+   (the table, the drag preview and the drop lines), not on the block, which is the sideways scroll box: so it
+   multiplies with the page zoom and the box keeps its width. `position: relative` makes the content the drag
+   preview's box, so the vendored block places it in the zoomed px, as its math expects. */
+.milkdown .ProseMirror .milkdown-table-block[data-table-zoom] .table-wrapper {
+  position: relative;
+  zoom: var(--table-zoom, 1);
+}
+
+/* The pill: the page zoom pill, in a zero-height anchor right before the table block. It shows while the pointer is
+   over the table or the pill, while it has the focus, and always while the zoom is not 100% (`data-zoomed`). */
+.milkdown .ProseMirror .table-zoom-anchor {
+  position: relative;
+  height: 0;
+}
+
+/* The place (the demo decides it; this one rule moves it): the table block's top-right corner, just above the table. */
+.milkdown .ProseMirror .table-zoom-anchor > .document-zoom {
+  position: absolute;
+  z-index: 3;
+  right: 0;
+  bottom: -4px;
+  background: var(--bg);
+}
+
+.milkdown .ProseMirror .table-zoom-anchor > .document-zoom {
+  visibility: hidden;
+  transition: visibility 0s linear 0.2s;
+}
+
+.milkdown .ProseMirror .table-zoom-anchor:is(:hover, :focus-within, [data-zoomed], :has(+ .milkdown-table-block:hover)) > .document-zoom {
+  visibility: visible;
+  transition-delay: 0s;
+}
+
+/* None in a read-only page, and none for a table that a folded bullet, a folded heading or the outline zoom hides. A
+   Super table keeps its anchor in a read-only page, without the pill: its tabs switch the views, which change no
+   file, and a view is all you see of the table (YAZ-4869, YAZ-4897). */
+.milkdown .ProseMirror:is([contenteditable='false'], [data-read-only]) .table-zoom-anchor:not([data-super]),
+.milkdown .ProseMirror .table-zoom-anchor:has(+ :is([data-outline-folded='true'], [data-heading-folded='true'], .outline-zoom-hidden)) {
+  display: none;
+}
+
+/* Super tables (YAZ-4869 S2, `super/superTables.ts`, `super/SuperTable.tsx`). While a view shows, a node decoration
+   hides the table block, and the anchor holds the view in the page's flow. The bar is the folder page's view bar
+   (`superTable.css`), in the flow above the table with room over it, the zoom pill at its right end, and it shows all
+   the time (the YAZ-4869 demo: "more margin at the top of the table … replicate the same line from folder pages"). */
+.milkdown .ProseMirror .milkdown-table-block.table-super-hidden {
+  display: none;
+}
+
+.milkdown .ProseMirror .table-zoom-anchor[data-super] {
+  height: auto;
+  margin-top: 12px;
+}
+
+.milkdown .ProseMirror .table-zoom-anchor > .table-super-bar {
+  position: relative;
+  /* Above the view's sticky column header (3) and group headers (2), which come later in the page (YAZ-4896). */
+  z-index: 4;
+  margin-bottom: 8px;
+}
+
+.milkdown .ProseMirror:is([contenteditable='false'], [data-read-only]) .table-zoom-anchor[data-super] .document-zoom {
+  display: none;
+}
+
+/* The row band (YAZ-4167, D16, `tableRowBand.ts`): a light accent band across the body row under the caret
+   (`table-band-row`, one decoration) or the mouse (`:hover`, never the header row), its first cell bold.
+   `--table-row-band` on `.app` (Settings › Tables › All tables › Row band; the vault's on its surface, YAZ-5487) picks all tables, calendar tables or
+   none (`off` has no rule). The band is `--table-band`, a background layer each cell rule paints (above): a fill
+   shows under it, a frozen cell stays sticky, and the now mark's line and tint paint over it on the same row.
+   The YAZ-3818 demo: its colour (`--table-band-colour`, the accent by default) and strength (`--table-band-strength`,
+   10%) are settings on `.app`, and `data-table-band-rows` there leaves out the caret's row (`mouse`) or the mouse's
+   (`caret`). */
+.milkdown .ProseMirror .milkdown-table-block { --table-band-on: linear-gradient(color-mix(in srgb, var(--table-band-colour, var(--accent)) var(--table-band-strength, 10%), transparent), color-mix(in srgb, var(--table-band-colour, var(--accent)) var(--table-band-strength, 10%), transparent)); }
+@container style(--table-row-band: all) {
+  .app:not([data-table-band-rows='mouse']) .milkdown .ProseMirror .milkdown-table-block .table-band-row,
+  .app:not([data-table-band-rows='caret']) .milkdown .ProseMirror .milkdown-table-block tr:not(:first-child):hover {
+    --table-band: var(--table-band-on);
+  }
+}
+@container style(--table-row-band: calendar) {
+  .app:not([data-table-band-rows='mouse']) .milkdown .ProseMirror .milkdown-table-block[data-table-calendar] .table-band-row,
+  .app:not([data-table-band-rows='caret']) .milkdown .ProseMirror .milkdown-table-block[data-table-calendar] tr:not(:first-child):hover {
+    --table-band: var(--table-band-on);
+  }
+}
+
+/* Bold first cell (the YAZ-3818 demo): only `on` bolds the first cell; off (the default, YAZ-5668) or unset keeps the band alone. */
+@container style(--table-row-band: all) and style(--table-band-bold: on) {
+  .app:not([data-table-band-rows='mouse']) .milkdown .ProseMirror .milkdown-table-block .table-band-row > :first-child,
+  .app:not([data-table-band-rows='caret']) .milkdown .ProseMirror .milkdown-table-block tr:not(:first-child):hover > :first-child {
+    font-weight: 600;
+  }
+}
+@container style(--table-row-band: calendar) and style(--table-band-bold: on) {
+  .app:not([data-table-band-rows='mouse']) .milkdown .ProseMirror .milkdown-table-block[data-table-calendar] .table-band-row > :first-child,
+  .app:not([data-table-band-rows='caret']) .milkdown .ProseMirror .milkdown-table-block[data-table-calendar] tr:not(:first-child):hover > :first-child {
+    font-weight: 600;
+  }
+}
+
+/* Fold rows (YAZ-4165, D3, `tableFold.ts`; the demo decides the look). A run's other rows are gone; its first row is
+   the bar: a thin tinted row, its cells' content hidden, and the label from its first cell's `data-table-fold-label`
+   across it. A mousedown on the bar opens the run. The calendar marker paints on the bar as on any now row. */
+.milkdown .ProseMirror .milkdown-table-block .table-fold-hidden {
+  display: none;
+}
+
+.milkdown .ProseMirror .milkdown-table-block .table-fold-bar {
+  cursor: pointer;
+}
+
+.milkdown .ProseMirror .milkdown-table-block .table-fold-bar > :is(th, td) {
+  --table-cell-tint: color-mix(in srgb, var(--crepe-color-outline) 12%, transparent);
+  height: 22px;
+  padding-block: 0;
+}
+
+.milkdown .ProseMirror .milkdown-table-block .table-fold-bar > :is(th, td) > * {
+  display: none;
+}
+
+.milkdown .ProseMirror .milkdown-table-block .table-fold-bar > [data-table-fold-label]::before {
+  content: attr(data-table-fold-label);
+  position: absolute;
+  z-index: 2;
+  top: 50%;
+  left: 8px;
+  transform: translateY(-50%);
+  white-space: nowrap;
+  pointer-events: none;
+  font-size: 12px;
+  color: var(--fg-muted);
+}
+
+/* The cell toolbar (YAZ-3768, D8, `cellToolbar.ts`): Crepe's selection toolbar look (toolbar.css),
+   on its own class, so Crepe's rules for its own toolbar do not reach it. Crepe's variables follow
+   light and dark. */
+/* Above the table's column and row handles (Crepe's `.cell-handle`, z-index 50), as the editor's menus are (app.css,
+   60): at 10 a column handle drew over the align buttons (YAZ-4789). */
+.milkdown .cell-toolbar {
+  z-index: 60;
+  position: absolute;
+  display: flex;
+  align-items: center;
+  background: var(--crepe-color-surface);
+  box-shadow: var(--crepe-shadow-1);
+  border-radius: 8px;
+}
+
+.milkdown .cell-toolbar[data-show='false'] {
+  display: none;
+}
+
+.milkdown .cell-toolbar .divider {
+  width: 1px;
+  height: 24px;
+  margin: 10px 4px;
+  background: color-mix(in srgb, var(--crepe-color-outline), transparent 80%);
+}
+
+.milkdown .cell-toolbar__label {
+  padding-left: 8px;
+  font-size: 12px;
+  color: var(--crepe-color-outline);
+  white-space: nowrap;
+}
+
+.milkdown .cell-toolbar .toolbar-item {
+  width: 32px;
+  height: 32px;
+  margin: 6px 2px;
+  padding: 4px;
+  cursor: pointer;
+  border-radius: 4px;
+  color: var(--crepe-color-outline);
+}
+
+.milkdown .cell-toolbar .toolbar-item:hover {
+  background: var(--crepe-color-hover);
+}
+
+/* Merge cells (YAZ-4792) while the selection cannot merge: greyed, no hover, no hand. */
+.milkdown .cell-toolbar .toolbar-item:disabled {
+  opacity: 0.35;
+  cursor: default;
+  background: none;
+}
+
+.milkdown .cell-toolbar .toolbar-item:active {
+  background: var(--crepe-color-selected);
+}
+
+.milkdown .cell-toolbar .toolbar-item svg {
+  width: 24px;
+  height: 24px;
+}
+
+/* Fill and Text (YAZ-3817): a label, three quick swatches and a narrow ▾. */
+.milkdown .cell-toolbar__colours {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.milkdown .cell-toolbar .cell-toolbar__quick {
+  width: 24px;
+  margin-inline: 1px;
+  padding: 4px 3px;
+}
+
+.milkdown .cell-toolbar .cell-toolbar__quick svg {
+  width: 18px;
+}
+
+.milkdown .cell-toolbar .cell-toolbar__arrow {
+  width: 16px;
+  margin-left: 0;
+  padding: 4px 0;
+}
+
+.milkdown .cell-toolbar .cell-toolbar__arrow svg {
+  width: 16px;
+}
+
+.milkdown .cell-toolbar .cell-toolbar__arrow[aria-expanded='true'] {
+  background: var(--crepe-color-selected);
+}
+
+/* "Custom colour…"'s colour box (YAZ-4366, `colours.ts`; the box's own rules are app.css `.colour-box`). In the cell
+   toolbar's palette: right under the item, as wide as the palette. From the table menu: on the page's body, fixed
+   under the target cells, in the highlight panel's look (app.css `.highlight-panel`). */
+.milkdown .cell-toolbar__palette .colour-box {
+  margin: 4px 5px 3px;
+}
+
+.milkdown .cell-toolbar .cell-toolbar__custom[aria-expanded='true'] {
+  background: var(--bg-hover);
+}
+
+.table-colour-box {
+  position: fixed;
+  z-index: 1000;
+  width: 190px;
+  box-sizing: border-box;
+  padding: 12px;
+  background: var(--bg);
+  border-radius: 8px;
+  box-shadow:
+    0 0 1px 0 rgba(0, 0, 0, 0.17),
+    0 0 3px 0 rgba(0, 0, 0, 0.08),
+    0 7px 14px 0 rgba(0, 0, 0, 0.05);
+  font-family: var(--font);
+  color: var(--fg);
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+[data-theme='dark'] .table-colour-box {
+  box-shadow:
+    0 0 0 1px var(--border),
+    0 0 3px 0 rgba(0, 0, 0, 0.3),
+    0 7px 14px 0 rgba(0, 0, 0, 0.3);
+}
+
+.table-colour-box[hidden] {
+  display: none;
+}
+
+/* The palette: the app's menu look (`.ctx-menu`, app.css), hung under the split button. */
+.milkdown .cell-toolbar__palette {
+  position: absolute;
+  top: calc(100% - 4px);
+  left: 0;
+  z-index: 1;
+  padding: 10px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
+}
+
+.milkdown .cell-toolbar .cell-toolbar__size-btn {
+  width: auto;
+  min-width: 34px;
+  padding: 0 6px;
+}
+
+.milkdown .cell-toolbar .cell-toolbar__size-btn[aria-expanded='true'] {
+  background: var(--crepe-color-selected);
+}
+
+.milkdown .cell-toolbar__palette.cell-toolbar__size-palette {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 124px;
+  padding: 8px;
+}
+
+.milkdown .cell-toolbar__palette[hidden] {
+  display: none;
+}
+
+/* The palette's text items: the clear item and "Custom colour…". */
+.milkdown .cell-toolbar :is(.cell-toolbar__clear, .cell-toolbar__custom) {
+  display: block;
+  width: 100%;
+  padding: 5px 7px;
+  border: 0;
+  border-radius: 3px;
+  background: transparent;
+  color: var(--fg);
+  font: inherit;
+  font-size: 12px;
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.milkdown .cell-toolbar :is(.cell-toolbar__clear, .cell-toolbar__custom):hover {
+  background: var(--bg-hover);
+}
+
+.milkdown .cell-toolbar__swatches {
+  display: grid;
+  grid-template-columns: repeat(6, auto);
+  gap: 4px;
+  padding: 4px 5px 3px;
+}
+
+.milkdown .cell-toolbar .cell-toolbar__swatch-item {
+  display: block;
+  padding: 2px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  cursor: pointer;
+}
+
+.milkdown .cell-toolbar .cell-toolbar__swatch-item:hover {
+  background: var(--bg-hover);
+}
+
+/* A swatch before a colour in the table menu's Fill ▸ and Text colour ▸ (YAZ-3820, `tableMenu.ts`). */
+.table-menu-swatch {
+  display: block;
+  width: 14px;
+  height: 14px;
+  border-radius: 3px;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--fg) 20%, transparent);
+}
+
+.milkdown .cell-toolbar__swatch {
+  display: block;
+  width: 18px;
+  height: 18px;
+  border-radius: 3px;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--fg) 20%, transparent);
+}
+
+/* A cell note (YAZ-3818 D4, `cellNotes.ts`): hidden in the note view; the cell's mark stands for it. A cell note with
+   no mark shows (D12), with a small label over it, so no words are hidden for good. */
+.milkdown .ProseMirror .cell-note {
+  display: none;
+}
+
+.milkdown .ProseMirror .cell-note.cell-note--orphan {
+  display: block;
+}
+
+.milkdown .ProseMirror .cell-note.cell-note--orphan::before {
+  content: 'Cell note with no cell (' attr(data-label) ')';
+  display: block;
+  font-size: 0.8em;
+  color: var(--fg-muted);
+}
+
+/* The open cell note: a card just under its cell, right-aligned to it (the YAZ-3818 demo, `cellNoteCard.ts`). The note
+   block itself, taken out of the flow, so nothing on the page moves; `cellNoteCard.ts` sets its place on the editor's
+   `.milkdown` box. The link hover card's look (`.cell-note-preview`, `cellHoverCard.css`). */
+.milkdown .ProseMirror .cell-note.cell-note--open {
+  display: block;
+  position: absolute;
+  z-index: 5;
+  top: var(--cell-note-card-top, 0);
+  left: var(--cell-note-card-left, 0);
+  box-sizing: border-box;
+  /* Rounds 2 and 3 of the demo: the width a resize set, or 360px (340px cut the title to "Note: Day …", the checker's
+     round 1); the height `cellNoteCard.ts` keeps (it only grows with the content, and only a resize makes it
+     smaller), at most the visible editor area below its top. Past that cap, or after a resize cut the content off,
+     it scrolls inside. */
+  width: var(--cell-note-card-width, 360px);
+  height: var(--cell-note-card-height, auto);
+  max-width: 100%;
+  max-height: var(--cell-note-card-max-height, 50vh);
+  overflow: auto;
+  margin: 0;
+  /* The body's inset (round 2 of the demo): 20px on the left holds a top-level bullet's fold arrow (18px, left of the
+     dot, `outlineFolding.css`), so the arrows, dots and guide lines sit inside the card. */
+  padding: 0 12px 8px 20px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.2);
+  color: var(--fg);
+}
+
+.milkdown .ProseMirror .cell-note--open > .cell-note-card__head {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  /* 2px between the 22px buttons, so the title has the room up to them (the checker's round 1). */
+  gap: 2px;
+  /* A title bar, as a window's (round 2 of the demo): the sidebar's grey, the card's full width; the card's rounded
+     corners clip it (its overflow). */
+  margin: 0 -12px 8px -20px;
+  padding: 5px 6px 5px 12px;
+  background: var(--bg-side);
+  border-bottom: 1px solid var(--border);
+  color: var(--fg-muted);
+  font-size: 12px;
+  line-height: 1.4;
+  user-select: none;
+  cursor: grab;
+}
+
+/* A drag of the card's head or of a grip (round 2 of the demo): its cursor everywhere until the drop. */
+.milkdown.cell-note-card-tracking,
+.milkdown.cell-note-card-tracking * {
+  cursor: var(--cell-note-card-cursor) !important;
+}
+
+/* The card's resize grips (round 2 of the demo, `cellNoteCard.ts`): a frame over the card, beside the editable DOM;
+   only its thin edges and corner squares take the pointer. */
+.milkdown > .cell-note-card-grips {
+  position: absolute;
+  z-index: 6;
+  pointer-events: none;
+}
+
+.milkdown > .cell-note-card-grips[data-show='false'] {
+  display: none;
+}
+
+.cell-note-card-grips > [data-grip] {
+  position: absolute;
+  pointer-events: auto;
+}
+
+.cell-note-card-grips > [data-grip='n'] { top: -3px; left: 6px; right: 6px; height: 6px; cursor: ns-resize; }
+.cell-note-card-grips > [data-grip='s'] { bottom: -3px; left: 6px; right: 6px; height: 6px; cursor: ns-resize; }
+.cell-note-card-grips > [data-grip='e'] { right: -3px; top: 6px; bottom: 6px; width: 6px; cursor: ew-resize; }
+.cell-note-card-grips > [data-grip='w'] { left: -3px; top: 6px; bottom: 6px; width: 6px; cursor: ew-resize; }
+.cell-note-card-grips > [data-grip='nw'] { top: -6px; left: -6px; width: 12px; height: 12px; cursor: nwse-resize; }
+.cell-note-card-grips > [data-grip='se'] { bottom: -6px; right: -6px; width: 12px; height: 12px; cursor: nwse-resize; }
+.cell-note-card-grips > [data-grip='ne'] { top: -6px; right: -6px; width: 12px; height: 12px; cursor: nesw-resize; }
+.cell-note-card-grips > [data-grip='sw'] { bottom: -6px; left: -6px; width: 12px; height: 12px; cursor: nesw-resize; }
+
+.cell-note-card__title {
+  flex: 1;
+  min-width: 0;
+  margin: 0 6px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* "All notes" (round 4 of the demo): the note itself hides; the list of every note shows, read-only, selectable. */
+.milkdown .ProseMirror .cell-note--open.cell-note--all > :not(.cell-note-card__head, .cell-note-card__all) {
+  display: none;
+}
+
+.cell-note-card__all {
+  user-select: text;
+  font-size: 0.92em;
+  line-height: 1.45;
+}
+
+.cell-note-card__all-header {
+  display: block;
+  width: 100%;
+  margin: 10px 0 2px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--fg-muted);
+  font: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+.cell-note-card__all-header:first-child {
+  margin-top: 2px;
+}
+
+.cell-note-card__all-header:hover {
+  color: var(--accent);
+}
+
+.cell-note-card__all-line {
+  min-height: 1.45em;
+  white-space: pre-wrap;
+}
+
+.cell-note-card__copy {
+  flex: none;
+  height: 22px;
+  padding: 0 6px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--bg);
+  color: inherit;
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.cell-note-card__copy:hover {
+  color: var(--fg);
+}
+
+/* The pin (round 2 of the demo): the accent colour and filled while pinned. */
+.cell-note-card__pin,
+.cell-note-card__all-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.cell-note-card__pin svg,
+.cell-note-card__all-toggle svg {
+  width: 13px;
+  height: 13px;
+  fill: none;
+}
+
+.cell-note-card__pin[aria-pressed='true'],
+.cell-note-card__all-toggle[aria-pressed='true'] {
+  color: var(--accent);
+}
+
+.cell-note-card__pin[aria-pressed='true'] svg {
+  fill: currentColor;
+}
+
+/* The pin, and previous and next note around "2 of 5" (round 2 of the demo). */
+.cell-note-card__pin,
+.cell-note-card__all-toggle,
+.cell-note-card__step {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 16px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.cell-note-card__pin:hover,
+.cell-note-card__all-toggle:hover,
+.cell-note-card__step:hover:not(:disabled) {
+  background: color-mix(in srgb, currentColor 12%, transparent);
+  color: var(--fg);
+}
+
+.cell-note-card__step:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.cell-note-card__pin:focus-visible,
+.cell-note-card__all-toggle:focus-visible,
+.cell-note-card__step:focus-visible {
+  outline: 2px solid var(--crepe-color-primary);
+  outline-offset: 1px;
+}
+
+.cell-note-card__count {
+  flex: none;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.cell-note-card__close {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 16px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.cell-note-card__close:hover {
+  background: color-mix(in srgb, currentColor 12%, transparent);
+  color: var(--fg);
+}
+
+.cell-note-card__close:focus-visible {
+  outline: 2px solid var(--crepe-color-primary);
+  outline-offset: 1px;
+}
+
+/* "All notes" of a calendar table (YAZ-4276, `cellNoteCard.ts`): IN the card (round 1 of the demo). The card is the live
+   time block's own note; the column's other blocks stand above and below it (`.cell-note-blocks`), each a time heading
+   and its lines; a click on a line makes that block live. A wider card by default: the head holds more. */
+.milkdown .ProseMirror .cell-note.cell-note--open.cell-note--calendar {
+  width: var(--cell-note-card-width, 440px);
+}
+
+/* The head: the title row (title, back to the card, pin, ×), then the tools row (columns, Now, Only filled, Copy all). */
+.milkdown .ProseMirror .cell-note--open > .cell-note-card__head.cell-note-all-head {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
+}
+
+.cell-note-all-head__row,
+.cell-note-all-head__tools {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.cell-note-all-head__tools {
+  flex-wrap: wrap;
+  padding-bottom: 1px;
+}
+
+/* The column buttons (A2): one frame, the shown column pressed. Each rule carries the editor's prefix: Crepe's
+   `.milkdown button` reset (no border, no background) would win over a bare class. */
+.milkdown .ProseMirror .cell-note-all-head .cell-note-all-head__columns {
+  display: inline-flex;
+  flex: none;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  overflow: hidden;
+}
+
+.milkdown .ProseMirror .cell-note-all-head .cell-note-all-head__column,
+.milkdown .ProseMirror .cell-note-all-head .cell-note-all-head__now,
+.milkdown .ProseMirror .cell-note-all-head .cell-note-all-head__filled,
+.milkdown .ProseMirror .cell-note-all-head .cell-note-card__copy {
+  flex: none;
+  height: 22px;
+  padding: 0 8px;
+  border: 0;
+  background: var(--bg);
+  color: inherit;
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.milkdown .ProseMirror .cell-note-all-head :is(.cell-note-all-head__now, .cell-note-all-head__filled, .cell-note-card__copy) {
+  border: 1px solid var(--border);
+  border-radius: 4px;
+}
+
+.milkdown .ProseMirror .cell-note-all-head .cell-note-all-head__column + .cell-note-all-head__column {
+  border-left: 1px solid var(--border);
+}
+
+.milkdown .ProseMirror .cell-note-all-head :is(.cell-note-all-head__column, .cell-note-all-head__now, .cell-note-all-head__filled):hover {
+  color: var(--fg);
+}
+
+.milkdown .ProseMirror .cell-note-all-head :is(.cell-note-all-head__column, .cell-note-all-head__filled)[aria-pressed='true'] {
+  background: color-mix(in srgb, var(--accent) 14%, var(--bg));
+  color: var(--fg);
+}
+
+.milkdown .ProseMirror .cell-note-all-head button:focus-visible {
+  outline: 2px solid var(--crepe-color-primary);
+  outline-offset: 1px;
+}
+
+/* The blocks around the live note: a time heading, then the block's lines, read-only and quiet. */
+.milkdown .ProseMirror .cell-note-blocks {
+  font-size: 0.92em;
+  line-height: 1.45;
+  user-select: none;
+}
+
+.milkdown .ProseMirror .cell-note-block {
+  margin: 0 0 6px;
+}
+
+.milkdown .ProseMirror .cell-note-time {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 8px 0 1px;
+  color: var(--fg-muted);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+/* The live block's time: the accent, so you see where you type. */
+.milkdown .ProseMirror .cell-note-block--live .cell-note-time {
+  color: var(--accent);
+}
+
+.milkdown .ProseMirror .cell-note-time--now {
+  color: var(--fg);
+}
+
+.cell-note-time__now {
+  padding: 0 5px;
+  border-radius: 8px;
+  background: var(--table-text-red);
+  color: #fff;
+  font-size: 10px;
+  line-height: 16px;
+}
+
+/* The dark theme's red is light (#ff7b72): dark text keeps the tag readable (white on it was 2.5:1). */
+[data-theme='dark'] .cell-note-time__now {
+  color: #1f1f1f;
+}
+
+/* A line of another block: a click there makes the block live, the caret on that line. */
+.milkdown .ProseMirror .cell-note-block__line {
+  min-height: 1.45em;
+  padding: 0 4px;
+  border-radius: 3px;
+  color: color-mix(in srgb, var(--fg) 80%, transparent);
+  white-space: pre-wrap;
+  cursor: text;
+}
+
+.milkdown .ProseMirror .cell-note-block__line:hover {
+  background: var(--bg-hover);
+}
+
+/* Past blocks dim as the table's past rows do (A4), with Settings › Calendar tables › Dim past rows; the live note too. */
+@container style(--table-dim-past: text) or style(--table-dim-past: shade) {
+  .milkdown .ProseMirror :is(.cell-note-block--past:not(.cell-note-block--live), .cell-note--calendar.cell-note--past > :not(.cell-note-card__head, .cell-note-blocks)) {
+    opacity: 0.55;
+  }
+}
+
+/* An empty time block (B): a small, quiet line that a click turns into the block's note. */
+.milkdown .ProseMirror .cell-note-time-empty {
+  display: block;
+  width: 100%;
+  margin: 0;
+  padding: 0 4px;
+  border: 0;
+  border-radius: 3px;
+  background: transparent;
+  color: color-mix(in srgb, var(--fg-muted) 75%, transparent);
+  font: inherit;
+  font-size: 12px;
+  font-style: italic;
+  text-align: left;
+  cursor: text;
+}
+
+.milkdown .ProseMirror .cell-note-time-empty:hover {
+  background: var(--bg-hover);
+  color: var(--fg);
+}
+
+/* A read-only page: the block makes no note (`goLive` declines), so it shows no invitation. A note that keeps its caret
+   (`data-read-only`, YAZ-4433 D30) too. */
+.milkdown .ProseMirror:is([contenteditable='false'], [data-read-only]) :is(.cell-note-time-empty, .cell-note-block__line) {
+  cursor: default;
+}
+
+.milkdown .ProseMirror .milkdown-table-block :is(th, td) sup[data-type='footnote_reference'][data-label^='cell-'] {
+  font-size: 0;
+}
+
+/* Quiet at rest (round 3 of the demo): a 6px triangle (4.24px = 6 / √2) in the muted text colour at 35%; full, 8px and
+   the mark colour, while the pointer is over the cell or its note is open. The click still takes the 10px corner. */
+.milkdown .ProseMirror .milkdown-table-block :is(th, td).has-cell-note {
+  --table-page-mark: linear-gradient(225deg, color-mix(in srgb, var(--fg-muted) 35%, transparent) 4.24px, transparent 4.24px);
+}
+
+.milkdown .ProseMirror .milkdown-table-block :is(th, td).has-cell-note:is(:hover, .cell-note-cell--open) {
+  --table-page-mark: linear-gradient(225deg, var(--table-cell-note-mark) 5.66px, transparent 5.66px);
+}
+
+/* The cell whose note is open as a card (round 2 of the demo, `cellNoteCard.ts`): a 2px ring in the accent colour. A
+   background layer, as the triangle is, right under it: over the fill, the row band, past rows, the now mark and a
+   frozen cell's tint, under the triangle. Four full-size gradients, each painting one 2px edge, so no rule needs a
+   size list. */
+.milkdown .ProseMirror .milkdown-table-block :is(th, td).cell-note-cell--open {
+  --table-open-ring:
+    linear-gradient(to bottom, var(--accent) 2px, transparent 2px),
+    linear-gradient(to top, var(--accent) 2px, transparent 2px),
+    linear-gradient(to right, var(--accent) 2px, transparent 2px),
+    linear-gradient(to left, var(--accent) 2px, transparent 2px);
+}
+
+/* The "Add cell note" button (D8, `cellNoteButton.ts`): one element in the editor's `.milkdown` box, beside the
+   editable DOM, put over the top-right corner of the cell under the pointer or of the caret's cell (5A-7); "Edit cell
+   note" with a pencil on a cell with a note, under the pointer only (round 2 of the demo). Over a frozen cell
+   (`z-index: 1`). A light 18px box (Crepe's surface, a 1px border) with a 12px icon in a 22px target (the YAZ-3818
+   demo); the column handle sits centred over the top edge, the row handle on the left edge, so the top-right corner is
+   free. */
+.milkdown > .cell-note-button {
+  position: absolute;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--crepe-color-outline);
+  opacity: 0.85;
+  cursor: pointer;
+}
+
+/* The drawn box: 18px, Crepe's surface and a 1px border, inside the 22px target. */
+.milkdown > .cell-note-button::before {
+  content: '';
+  position: absolute;
+  inset: 2px;
+  box-sizing: border-box;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--crepe-color-surface);
+}
+
+/* A table that shows no button (YAZ-4790: its own Off, or Settings' Add button off) is `cellNoteButton.ts`'s `target`. */
+.milkdown > .cell-note-button[data-show='false'] {
+  display: none;
+}
+
+.milkdown > .cell-note-button:hover {
+  opacity: 1;
+}
+
+.milkdown > .cell-note-button:hover::before {
+  background: var(--crepe-color-hover);
+}
+
+.milkdown > .cell-note-button svg {
+  position: relative;
+  width: 12px;
+  height: 12px;
+}
+
+/* The row and column handles take a press 6px around them too (the YAZ-4163 demo): a drag along them selects rows or
+   columns (`tableHandleSelect.ts`), and a press just off the small handle started a cell drag instead. */
+.milkdown .milkdown-table-block .cell-handle::before {
+  content: '';
+  position: absolute;
+  inset: -6px;
+}
+
+/* Merged cells (YAZ-4792): the table block's column handle finds its column by the hovered cell's place in its row
+   (the vendored `@milkdown/components` table block), which a merged cell shifts, so it stood over the wrong column. A
+   table with a merged cell shows no column handle until the vendored block maps it through the grid; the cell's
+   right-click has the column's actions. The row handle is right (rows are not shifted). */
+.milkdown-table-block:has(:is(td, th)[colspan]:not([colspan='1']), :is(td, th)[rowspan]:not([rowspan='1'])) [data-role='col-drag-handle'] {
+  display: none;
+}

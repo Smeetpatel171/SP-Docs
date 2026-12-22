@@ -1,0 +1,587 @@
+/* The table of contents (YAZ-2700): a page's rows — its headings, or its bullets — at its right
+   edge: TableOfContents.tsx.
+
+   It is CHROME, like the find bar: a sibling of the scroller inside `section.editor` (the
+   positioned ancestor), so it holds its place while the page scrolls under it and the document
+   zoom (`--document-zoom`, on the scroller's content) never reaches it. The component sets `top`
+   to where the scroller starts — below the status chips, and a conflict bar when there is one —
+   `--toc-height` to the scroller's height and `--toc-gutter` to the width of the scroller's own
+   scrollbar (0 when the system overlays it). Colours are app.css's tokens, so both themes follow.
+
+   ONE scrollbar: the page's. The lists here scroll (the wheel, the arrow keys, and they follow the
+   current row by themselves) but show no bar of their own — a soft fade at an edge says there
+   is more behind it. */
+:root {
+  /* TOC_WIDTH in TableOfContents.tsx is the same number: `namesShow` counts with it. While the
+     names show, the component sets the reader's own width on `section.editor` (YAZ-2752). */
+  --toc-width: 200px;
+  --toc-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+/* The colours of the level lines (YAZ-2762): the grey ones, and the path to the current name.
+   Both are clear while the lines do not show. Registered, so that they can fade. */
+@property --toc-rest {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: transparent;
+}
+
+@property --toc-path {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: transparent;
+}
+
+/* LINES is the default look: the nav spans the page but takes no pointer, so the text under it
+   stays the text. Only the rail and the card (`.toc__hover`) answer the mouse. */
+.toc {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  /* Above the page, BELOW the status chips (app.css `.status-chips`): their menus — the page cog's, the
+     zoom pill's — drop down over this corner. At the same level this element, the later sibling,
+     would be drawn over an open menu. */
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  pointer-events: none;
+}
+
+/* ---------- names: a quiet column beside the text ---------- */
+
+/* The column stands LEFT of the page's scrollbar, over room the scroller pads out for it — so the
+   one scrollbar stays at the window's edge, where a scrollbar belongs. */
+.toc[data-names] {
+  right: var(--toc-gutter, 0px);
+  left: auto;
+  width: var(--toc-width);
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-start;
+  padding: 20px 14px 24px 6px;
+  pointer-events: auto;
+  animation: toc-fade 240ms ease;
+}
+
+/* The scroller's room for the names: the section's `data-toc-names` (tocFrame.tsx) says they show. A page's outline
+   is the section's child; a folder page's Page tab (YAZ-4584 D38) puts it deep in the folder page's scroller, so the
+   whole page — title, view tabs and toolbar, the Page, Other files, Comments — gets the room too (YAZ-4849). No
+   `:has()` over the text you type in (YAZ-3329). */
+.editor[data-toc-names] > .editor-host {
+  padding-right: var(--toc-width);
+}
+
+.editor[data-toc-names] > .find-bar-dock--page {
+  right: var(--toc-width);
+}
+
+/* The drag edge of the column (YAZ-2752): a strip over the names' hairline, wider than the line
+   and hidden until the mouse is on it — the sidebar edge's look (app.css: `.sidebar-resize`). */
+.toc__resize {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 3px;
+  z-index: 1;
+  width: 6px;
+  cursor: col-resize;
+}
+
+.toc__resize:hover,
+.toc__resize[data-active] {
+  background: var(--accent-soft);
+}
+
+.toc__names {
+  --toc-fade-top: 0px;
+  --toc-fade-bottom: 0px;
+  position: relative;
+  display: flex;
+  /* Fills the names column; in the card it is as tall as its names until the card's max-height shrinks it. */
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+  overflow-y: auto;
+  /* The wheel stays in the list at its ends: the page under it never moves by accident. */
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+  mask-image: linear-gradient(to bottom, transparent 0, #000 var(--toc-fade-top), #000 calc(100% - var(--toc-fade-bottom)), transparent 100%);
+  transition: --toc-rest 160ms ease, --toc-path 160ms ease;
+  /* The names' own zoom (YAZ-3939 D10), set on a page's `.toc`; the code Outline has none. */
+  zoom: var(--toc-zoom, 1);
+}
+
+/* When the level lines show — the grey ones and the path together — is the setting "Level lines"
+   (Settings › Editor › Table of contents; `data-toc-lines` on `.app`): while the reader is IN the
+   list — the mouse, or the keyboard —, always, or never. */
+.app[data-toc-lines='always'] .toc__names,
+.app[data-toc-lines='hover'] .toc__names:hover,
+.app[data-toc-lines='hover'] .toc__names:focus-within {
+  --toc-rest: var(--border);
+  --toc-path: var(--accent);
+}
+
+/* On hover, the PATH also shows while the reader moves the page with the wheel (`data-reading`,
+   set by the component): it follows them down the list. The grey lines wait for the mouse. */
+.app[data-toc-lines='hover'] .toc[data-reading] .toc__names {
+  --toc-path: var(--accent);
+}
+
+.toc__names[data-above] {
+  --toc-fade-top: 28px;
+}
+
+.toc__names[data-below] {
+  --toc-fade-bottom: 28px;
+}
+
+/* Each name carries a piece of ONE hairline down the list's left edge; the marker rides on it.
+   It also carries a piece of each LEVEL LINE that passes it (YAZ-2762): a 1px line below the
+   left edge of each parent level: at 20, 36, 52 and 68px for parent levels 1 to 4 (YAZ-3051
+   added the lines for the H4 and H5 rows; YAZ-3939 widened the grid to give the fold arrow room).
+   A line is a background, so it adds no element. */
+.toc__name {
+  /* The grey line of each level, then the path over it (YAZ-2762). */
+  --toc-l1: transparent;
+  --toc-l2: transparent;
+  --toc-l3: transparent;
+  --toc-l4: transparent;
+  --toc-p1: transparent;
+  --toc-p2: transparent;
+  --toc-p3: transparent;
+  --toc-p4: transparent;
+  /* THE LEVEL PIECE: a short flat line from the first level line to a level 2 name, in the grey
+     of the lines. On the row where the path arrives at that name it is the accent, and the path's
+     own line stops there, at the middle of the row. */
+  --toc-piece: transparent;
+  --toc-p1-h: 100%;
+  /* The left padding of the name: the fold arrow (YAZ-3939 D3) sits in its last 16px. */
+  --toc-indent: 20px;
+  position: relative;
+  display: block;
+  flex: none;
+  width: 100%;
+  padding: 4px 8px 4px var(--toc-indent);
+  overflow: hidden;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--fg-muted);
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  /* The first layer is on top. The level piece is BELOW the path: a path that only passes a level
+     2 name keeps its line whole across the grey piece of that row. */
+  background:
+    linear-gradient(var(--toc-p1), var(--toc-p1)) 20px 0 / 1px var(--toc-p1-h) no-repeat,
+    linear-gradient(var(--toc-p2), var(--toc-p2)) 36px 0 / 1px 100% no-repeat,
+    linear-gradient(var(--toc-p3), var(--toc-p3)) 52px 0 / 1px 100% no-repeat,
+    linear-gradient(var(--toc-p4), var(--toc-p4)) 68px 0 / 1px 100% no-repeat,
+    linear-gradient(var(--toc-piece), var(--toc-piece)) 20px 50% / 13px 1px no-repeat,
+    linear-gradient(var(--toc-l1), var(--toc-l1)) 20px 0 / 1px 100% no-repeat,
+    linear-gradient(var(--toc-l2), var(--toc-l2)) 36px 0 / 1px 100% no-repeat,
+    linear-gradient(var(--toc-l3), var(--toc-l3)) 52px 0 / 1px 100% no-repeat,
+    linear-gradient(var(--toc-l4), var(--toc-l4)) 68px 0 / 1px 100% no-repeat;
+  border-left: 1px solid var(--border);
+  border-radius: 0 5px 5px 0;
+  transition: color 80ms ease, background-color 80ms ease;
+}
+
+/* The level reads from the indent, the weight and the tone, never from a size: 16px per level
+   below the first, and each level is one step quieter than the one above it (YAZ-2762), down to
+   level 3. Levels 3, 4 and 5 share the muted tone of `.toc__name` (YAZ-3051 D8). */
+.toc__name[data-level='1'] {
+  font-weight: 500;
+  color: var(--fg);
+}
+
+.toc__name[data-level='2'] {
+  --toc-l1: var(--toc-rest);
+  --toc-piece: var(--toc-rest);
+  --toc-indent: 36px;
+  color: color-mix(in srgb, var(--fg) 55%, var(--fg-muted));
+}
+
+.toc__name[data-level='3'] {
+  --toc-l1: var(--toc-rest);
+  --toc-l2: var(--toc-rest);
+  --toc-indent: 52px;
+}
+
+.toc__name[data-level='4'] {
+  --toc-l1: var(--toc-rest);
+  --toc-l2: var(--toc-rest);
+  --toc-l3: var(--toc-rest);
+  --toc-indent: 68px;
+}
+
+.toc__name[data-level='5'] {
+  --toc-l1: var(--toc-rest);
+  --toc-l2: var(--toc-rest);
+  --toc-l3: var(--toc-rest);
+  --toc-l4: var(--toc-rest);
+  --toc-indent: 84px;
+}
+
+/* The path (YAZ-2762): the level lines from the current name up to its parents are the accent,
+   while the lines show. `data-path` is the level whose line is on the path at this row; a `t`
+   after it says the path ARRIVES at this name, one level in from its line. Only `1t` draws a
+   level piece: a name of level 3 or deeper has none, so `2t`, `3t` and `4t` are drawn as `2`,
+   `3` and `4`. */
+.toc__name[data-path^='1'] {
+  --toc-p1: var(--toc-path);
+}
+
+.toc__name[data-path^='2'] {
+  --toc-p2: var(--toc-path);
+}
+
+.toc__name[data-path^='3'] {
+  --toc-p3: var(--toc-path);
+}
+
+.toc__name[data-path^='4'] {
+  --toc-p4: var(--toc-path);
+}
+
+/* This rule stands AFTER the level 2 rule, which has the same weight and gives the piece its grey. */
+.toc__name[data-path='1t'] {
+  --toc-piece: var(--toc-path);
+  --toc-p1-h: calc(50% + 0.5px);
+}
+
+/* The name under the mouse is a ROW, in the column and in the card alike: the accent's own soft
+   wash behind it and full-strength text on it, so where the mouse is reads at a glance in both
+   themes — the same purple family as the marker, never a grey that the page could be. This rule
+   stands AFTER the level rules, which have the same weight: its place is what lets its colour win
+   over the tone of a level. */
+.toc__name:hover {
+  color: var(--fg);
+  background-color: var(--accent-soft);
+}
+
+/* THE FOLD ARROW (YAZ-3939 D3): in the last 16px of the name's indent, between the level line (or
+   the hairline) and the name, with room on both sides; the name never moves. The look of the page's heading arrow and the code Outline's:
+   open points down, folded points right; it shows while the mouse or the keyboard is in the list,
+   and always on a folded row. */
+.toc__fold {
+  position: absolute;
+  top: 50%;
+  left: calc(var(--toc-indent) - 16px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  color: var(--fg-muted);
+  border-radius: 3px;
+  opacity: 0;
+  transform: translateY(-50%);
+  transition: opacity 120ms ease;
+}
+
+.toc__fold > svg {
+  transition: transform 120ms ease;
+}
+
+.toc__name[data-fold='closed'] .toc__fold > svg {
+  transform: rotate(-90deg);
+}
+
+.toc__names:hover .toc__fold,
+.toc__names:focus-within .toc__fold,
+.toc__name[data-fold='closed'] .toc__fold {
+  opacity: 1;
+}
+
+.toc__fold:hover {
+  color: var(--fg);
+  background: var(--bg-hover);
+}
+
+/* Where the arrow shows, the level piece of a level 2 name gives it the room. These rules stand
+   AFTER the `1t` rule, which has the weight of the last one. */
+.toc__names:hover .toc__name[data-fold],
+.toc__names:focus-within .toc__name[data-fold],
+.toc__name[data-fold='closed'] {
+  --toc-piece: transparent;
+}
+
+/* The current name is the accent, and keeps it under the mouse — the wash says "here", the colour
+   says "you are here". ONE rule for both: `.toc__names` in the selector outweighs `:hover` above. */
+.toc__names .toc__name[aria-current='true'] {
+  color: var(--accent);
+}
+
+/* The accent piece of the hairline. The component moves it to the current name; it SLIDES there,
+   which is what makes the list read as one thing following the reader. */
+.toc__marker {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 1;
+  width: 2px;
+  height: 0;
+  pointer-events: none;
+  background: var(--accent);
+  border-radius: 1px;
+}
+
+.toc__marker[data-placed] {
+  transition: transform 260ms var(--toc-ease), height 260ms var(--toc-ease);
+}
+
+.toc__name:focus-visible,
+.toc__pin:focus-visible,
+.toc__rail:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.toc__pin {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 6px;
+  font-size: 11px;
+  color: var(--fg-muted);
+  white-space: nowrap;
+  border-radius: 5px;
+  transition: color 160ms ease, background-color 160ms ease;
+}
+
+.toc__pin:hover {
+  color: var(--fg);
+  background: var(--bg-hover);
+}
+
+/* "Unpin", at the top of the pinned column: as wide as its word, on the names' left edge. */
+.toc__pin--off {
+  align-self: flex-start;
+  margin: 0 0 8px 6px;
+}
+
+/* The top of the names column (YAZ-3939 D4): "Unpin" on the left, the fold-all button on the right. */
+.toc__tools {
+  display: flex;
+  flex: none;
+  align-items: center;
+}
+
+/* THE FOLD-ALL BUTTON (YAZ-3939 D4), in the column and in the card's header: an icon, as every
+   fold-all button in the app (YAZ-3938), in the quiet look of "Pin". */
+.toc__pin--all {
+  padding: 2px 4px;
+}
+
+/* The header's end: the zoom, then the fold-all button (YAZ-3939 D7). */
+.toc__ends {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+  margin-left: auto;
+}
+
+.toc__tools > .toc__ends {
+  margin-bottom: 8px;
+}
+
+/* THE ZOOM OF THE NAMES (YAZ-3939 D7): the sidebar's "− 100% +", at the size of "Pin", or its icon. It
+   shows while the mouse or the keyboard is in the table of contents, as the fold arrows, and while
+   its box is open. */
+.toc__zoom {
+  position: relative;
+  display: flex;
+  opacity: 0;
+  transition: opacity 120ms ease;
+}
+
+.toc:hover .toc__zoom,
+.toc:focus-within .toc__zoom,
+.toc__zoom[data-open] {
+  opacity: 1;
+}
+
+.toc__zoom .zoom-stepper__step,
+.toc__zoom .zoom-stepper__value {
+  height: 20px;
+  font-size: 11px;
+}
+
+.toc__zoom .zoom-stepper__step {
+  width: 20px;
+}
+
+.toc__zoom .zoom-stepper__value {
+  min-width: 34px;
+}
+
+.toc__pin--zoom {
+  padding: 2px 4px;
+}
+
+/* The box of a narrow header: under its icon, on the card's surface, over the names. */
+.toc__zoom-box {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  z-index: 3;
+  padding: 2px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.14), 0 1px 3px rgba(0, 0, 0, 0.08);
+}
+
+/* Nothing to fold: dimmed with no hover, as the sidebar's and the code Outline's. */
+.toc__pin--all:disabled,
+.toc__pin--all:disabled:hover {
+  opacity: 0.35;
+  color: var(--fg-muted);
+  background: none;
+  cursor: default;
+}
+
+/* ---------- lines: a rail in the right gutter, and its card ---------- */
+
+/* The rail and the card as ONE hover target, side by side with no gap, so the mouse goes from one
+   to the other without leaving. The right margin keeps the scroller's scrollbar free. */
+.toc__hover {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  max-width: calc(100% - 22px);
+  margin-right: max(14px, calc(var(--toc-gutter, 0px) + 6px));
+  pointer-events: auto;
+}
+
+.toc__rail {
+  display: flex;
+  flex: none;
+  padding: 10px 4px 10px 10px;
+  border-radius: 6px;
+}
+
+/* The clip for a rail longer than the window; the component scrolls it to the current line. */
+.toc__track {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  width: 23px;
+  overflow: hidden;
+}
+
+/* One line per row, `--toc-pitch` apart centre to centre: 18 / 12 / 7 px for level 1 / 2 / 3;
+   levels 4 and 5 are 7 px like level 3 (YAZ-3051 D8).
+   The current one is the accent and a little longer, and it grows into that. */
+.toc__line {
+  --toc-w: 18px;
+  flex: none;
+  width: var(--toc-w);
+  height: var(--toc-line, 3px);
+  margin: calc((var(--toc-pitch, 10px) - var(--toc-line, 3px)) / 2) 0;
+  background: var(--border);
+  border-radius: 2px;
+  transition: width 220ms var(--toc-ease), background-color 220ms ease;
+}
+
+.toc__line[data-level='2'] {
+  --toc-w: 12px;
+}
+
+.toc__line[data-level='3'],
+.toc__line[data-level='4'],
+.toc__line[data-level='5'] {
+  --toc-w: 7px;
+}
+
+/* Reading progress: what is above the current row is read. */
+.toc__line[data-read] {
+  background: var(--fg-muted);
+}
+
+.toc__line[data-current] {
+  width: calc(var(--toc-w) + 5px);
+  background: var(--accent);
+}
+
+/* The card: the find bar's surface. It shrinks before the rail does, so a 320px panel still fits
+   both. It is never taller than 440px: a card as tall as the window is a wall, and the list
+   inside moves in step with the page, so the current row is always in it. It comes in from
+   the rail's side and leaves the same way (`data-leaving`, for the component's `EXIT_MS`). */
+.toc__card {
+  display: flex;
+  flex: 0 1 240px;
+  flex-direction: column;
+  min-width: 0;
+  max-height: min(calc(var(--toc-height, 100vh) - 32px), 440px);
+  padding: 8px 8px 8px 6px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.14), 0 1px 3px rgba(0, 0, 0, 0.08);
+  transform-origin: right center;
+  /* Its top stays put while it is open (YAZ-4050): the component sets the shift after a change of height. */
+  translate: 0 var(--toc-card-shift, 0px);
+  animation: toc-card-in 180ms var(--toc-ease);
+  transition: opacity 130ms ease, transform 130ms ease;
+}
+
+.toc__card[data-leaving] {
+  pointer-events: none;
+  opacity: 0;
+  transform: translateX(6px) scale(0.98);
+}
+
+.toc__header {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 22px;
+  padding: 0 0 6px 8px;
+}
+
+.toc__title {
+  overflow: hidden;
+  font-size: 11px;
+  color: var(--fg-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@keyframes toc-card-in {
+  from {
+    opacity: 0;
+    transform: translateX(8px) scale(0.97);
+  }
+}
+
+@keyframes toc-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .toc[data-names],
+  .toc__card {
+    animation: none;
+  }
+
+  .toc__card,
+  .toc__line,
+  .toc__name,
+  .toc__names,
+  .toc__pin,
+  .toc__fold,
+  .toc__fold > svg,
+  .toc__zoom,
+  .toc__marker[data-placed] {
+    transition: none;
+  }
+}

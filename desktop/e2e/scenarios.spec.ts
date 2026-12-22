@@ -1,0 +1,276 @@
+/**
+ * Desktop G3 (GRO-2180): multi-window, deep-link and Open With scenarios against the REAL app.
+ * Same harness as smoke.spec.ts (temp `--user-data-dir`, COPY of a generated fixture vault,
+ * `g3-` step screenshots). Serial by design across four launches:
+ *
+ *   launch 1 (vault A, one seeded window) — scenario 1 (⌘⇧N: a new window with a blank tab, then the same page + live sync),
+ *     scenario 2 (conflict bar when dirty), scenario 3 (⌘-click → new window);
+ *   launch 2 (no seed) — scenario 6: the three windows those scenarios left behind restore;
+ *   launch 3 (vaults A+B seeded) — scenario 4 (hot deep link routes to the right vault's
+ *     window), scenario 5 (link to a recents-only vault opens a new window), scenario 7
+ *     (bonus: Finder's `open-file` rides the same pipeline);
+ *   launch 4 (vaults A+B+C seeded, "Reopen: Last vault") — scenario 8: a plain launch brings back
+ *     only the window of the vault used last (YAZ-2589 D2).
+ *
+ * Focus is asserted through routing effects (shown file / title / window count), never through
+ * OS focus — `BrowserWindow.focus()` is unreliable when the app is not frontmost on the runner.
+ */
+import { expect, test, type ElectronApplication, type Page } from '@playwright/test'
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import path from 'node:path'
+import { fileLink } from '../../shared/links'
+import {
+  menuItem,
+  activeTab,
+  appWindow,
+  buildFixtureVault,
+  clickMenuItem,
+  closeWindow,
+  copyVault,
+  editorOf,
+  emitOpenFile,
+  emitOpenUrl,
+  extraWindow,
+  LAST_BULLET,
+  launchApp,
+  multiWindowState,
+  openFromBlankTab,
+  quitApp,
+  readState,
+  SEED_BODY,
+  SEED_FILE,
+  seededState,
+  shoot,
+  tabsOf,
+  windowCount,
+  winParam,
+} from './helpers'
+
+test.describe.configure({ mode: 'serial' })
+
+/** WINDOW_CASCADE_PX (desktop/src/main/windows.ts) — duplicate offsets the copy by this. */
+const CASCADE = 24
+const SYNC_MARKER = 'twin-sync-4d7'
+const DIRTY_MARKER = 'conflict-dirty-8a2'
+const EXTERNAL_BODY = 'external-overwrite-b2e'
+/** Bodies of the fixture's other files (helpers.buildFixtureVault). */
+const IDEAS_BODY = 'synthetic-idea-body'
+const ROADMAP_BODY = 'synthetic-roadmap-body'
+
+/** The OS window title contract (client/src/lib/windowTitle.ts): `<folder — file>`, the vault first (YAZ-2555 D6). */
+const titleOf = (root: string, file: string): string => `${path.basename(root)} — ${path.basename(file).replace(/\.md$/, '')}`
+
+let userData: string
+let vaultSrc: string
+let vaultA: string
+let vaultB: string
+let vaultC: string
+let pageA: string // vault A's seeded file (SEED_FILE)
+let app: ElectronApplication
+let winA: Page
+let winB: Page
+let winBId: string
+
+test.beforeAll(async () => {
+  userData = await mkdtemp(path.join(tmpdir(), 'g3-userdata-'))
+  vaultSrc = await buildFixtureVault()
+  vaultA = await copyVault(vaultSrc)
+  vaultB = await copyVault(vaultSrc)
+  vaultC = await copyVault(vaultSrc)
+  pageA = path.join(vaultA, SEED_FILE)
+})
+
+test.afterAll(async () => {
+  await app?.close().catch(() => undefined)
+  await Promise.all(
+    [userData, vaultSrc, vaultA, vaultB, vaultC].filter(Boolean).map((dir) => rm(dir, { recursive: true, force: true })),
+  )
+})
+
+test('scenario 1 — ⌘⇧N opens a new window on the same vault with a blank tab (YAZ-3343 D35, S59): cascaded bounds; a page opened there syncs live', async () => {
+  app = await launchApp({ userData, seedState: seededState(vaultA, pageA) })
+  winA = await appWindow(app, 'w1')
+  await expect(editorOf(winA)).toContainText(SEED_BODY)
+
+  // The REAL ⌘⇧N path: File › New Window through the application menu (menu.file.new-window),
+  // with w1 focused first so the handler's `focusedEntry()` resolves it.
+  await clickMenuItem(app, 'menu.file.new-window', 'w1')
+  winB = await extraWindow(app, ['w1'])
+  winBId = winParam(winB)!
+  expect(await windowCount(app)).toBe(2)
+  // No tab is copied (D35, which replaced GRO-2167's copy): the blank tab, the caret in the search, the vault alone in the title.
+  await expect(tabsOf(winB)).toHaveText(['New tab'])
+  await expect.poll(() => winB.title()).toBe(path.basename(vaultA))
+  // The new window's state entry: same vault, no file, no tab, bounds cascaded from the seed's (60, 60).
+  await expect.poll(async () => (await readState(userData)).windows.length).toBe(2)
+  const entryB = (await readState(userData)).windows.find((w) => w.id === winBId)!
+  expect(entryB.root).toBe(vaultA)
+  expect(entryB.roots).toEqual([vaultA])
+  expect(entryB.file).toBeNull()
+  expect(entryB.tabs).toEqual([])
+  expect(entryB.bounds.x).toBe(60 + CASCADE)
+  expect(entryB.bounds.y).toBe(60 + CASCADE)
+  await shoot(winB, 'g3-01a-new-window-blank-tab')
+
+  // The same page in B, by the search the blank tab gives: the two windows now show one file.
+  await openFromBlankTab(winB, 'Welcome page')
+  await expect(editorOf(winB)).toContainText(SEED_BODY)
+  await expect.poll(() => winB.title()).toBe(titleOf(vaultA, pageA))
+  await shoot(winB, 'g3-01b-same-page')
+
+  // Edit in A (inside an existing bullet — never right after Enter, Milkdown remaps the caret):
+  // autosave writes the file, the shared watcher tells B, and B — clean — reloads silently.
+  await editorOf(winA).getByText(LAST_BULLET).click()
+  await winA.keyboard.press('End')
+  await winA.keyboard.type(` ${SYNC_MARKER}`, { delay: 15 })
+  await expect(editorOf(winA)).toContainText(SYNC_MARKER)
+  await expect(editorOf(winB)).toContainText(SYNC_MARKER, { timeout: 10_000 })
+  await expect(winB.locator('.conflict-bar')).toHaveCount(0) // clean reload path, no conflict bar
+  await shoot(winB, 'g3-01c-live-sync')
+})
+
+test('scenario 2 — external edit while B is dirty raises the conflict bar; Reload adopts disk', async () => {
+  // Make B dirty, then land an external write BEFORE its 500ms autosave debounce fires:
+  // the watcher event (or the resulting 409) must find unsaved changes.
+  await editorOf(winB).getByText(LAST_BULLET).click()
+  await winB.keyboard.press('End')
+  await winB.keyboard.type(` ${DIRTY_MARKER}`, { delay: 10 })
+  await writeFile(pageA, `# Welcome\n\n${EXTERNAL_BODY}\n`) // plain fs write: different content, fresh mtime
+
+  await expect(winB.locator('.conflict-bar')).toBeVisible({ timeout: 10_000 })
+  await expect(winB.locator('.conflict-bar')).toContainText('File changed on disk.')
+  await shoot(winB, 'g3-02a-conflict-bar')
+
+  // Resolution: Reload — the editor adopts the disk version, the dirty edit is discarded.
+  await winB.locator('.conflict-bar').getByRole('button', { name: 'Reload' }).click()
+  await expect(editorOf(winB)).toContainText(EXTERNAL_BODY)
+  await expect(editorOf(winB)).not.toContainText(DIRTY_MARKER)
+  await expect(winB.locator('.conflict-bar')).toHaveCount(0)
+  // Reload never writes: the disk still holds exactly the external version.
+  expect(await readFile(pageA, 'utf8')).toContain(EXTERNAL_BODY)
+  expect(await readFile(pageA, 'utf8')).not.toContain(DIRTY_MARKER)
+  await shoot(winB, 'g3-02b-reload-resolved')
+})
+
+test('scenario 3 — ⌘-click on a sidebar file opens a BACKGROUND TAB; the context menu still opens a new window', async () => {
+  // The REAL gesture (Tree.tsx: metaKey click on a file row → openBackground — I3, GRO-2235).
+  await winA.locator('.tree__row--file', { hasText: 'Ideas' }).click({ modifiers: ['Meta'] })
+  // A background tab in THIS window: the strip gains a tab, activation unchanged, NO new window.
+  await expect(tabsOf(winA)).toHaveCount(2)
+  await expect(activeTab(winA)).toHaveText('Welcome page')
+  await expect(winA.locator('.tree__row--active')).toContainText('Welcome page')
+  expect(await windowCount(app)).toBe(2)
+  await shoot(winA, 'g3-03a-cmd-click-background-tab')
+
+  // "Open in new window" lives on the context menu alone (the LOCKED I3 ruling): the row's
+  // right-click item opens an independent window on {root, file} — the pre-I3 assertion set.
+  await winA.locator('.tree__row--file', { hasText: 'Ideas' }).click({ button: 'right' })
+  await menuItem(winA, 'Open in new window').click()
+  const winC = await extraWindow(app, ['w1', winBId])
+  expect(await windowCount(app)).toBe(3)
+  await expect(editorOf(winC)).toContainText(IDEAS_BODY)
+  await expect.poll(() => winC.title()).toBe(titleOf(vaultA, path.join(vaultA, 'Ideas.md')))
+  // The origin window stayed put: same active file/tab, untouched.
+  await expect(activeTab(winA)).toHaveText('Welcome page')
+  await shoot(winC, 'g3-03b-context-menu-new-window')
+})
+
+test('scenario 6 — relaunch restores all three windows with their roots and files', async () => {
+  await quitApp(app) // real quit: flush handshake per window, windows[] kept
+  const flushed = await readState(userData)
+  expect(flushed.windows).toHaveLength(3)
+
+  app = await launchApp({ userData }) // NO re-seed: restore is whatever quit wrote
+  for (const [i, entry] of flushed.windows.entries()) {
+    const win = await appWindow(app, entry.id)
+    expect(entry.root).toBe(vaultA)
+    await expect.poll(() => win.title()).toBe(titleOf(entry.root!, entry.file!))
+    await shoot(win, `g3-06${'abc'[i]}-restored-${path.basename(entry.file!, '.md').replace(/\s+/g, '-')}`)
+  }
+  expect(await windowCount(app)).toBe(3)
+  await quitApp(app)
+})
+
+test('scenario 4 — hot deep link routes to the window on its vault; the other window untouched', async () => {
+  const pageB = path.join(vaultB, SEED_FILE)
+  app = await launchApp({
+    userData,
+    seedState: multiWindowState(
+      [
+        { id: 'wa', root: vaultA, file: pageA },
+        { id: 'wb', root: vaultB, file: pageB },
+      ],
+      [vaultA, vaultB],
+    ),
+  })
+  winA = await appWindow(app, 'wa')
+  winB = await appWindow(app, 'wb')
+  await expect(editorOf(winA)).toContainText(EXTERNAL_BODY) // vault A page as scenario 2 left it
+  await expect(editorOf(winB)).toContainText(SEED_BODY) // vault B copy is pristine
+
+  const roadmapB = path.join(vaultB, 'Projects', 'Roadmap.md')
+  await emitOpenUrl(app, fileLink(roadmapB)) // macOS's open-url, exactly as main receives it
+
+  // Routing effect: the vault-B window switches to the linked file; no third window; A untouched.
+  await expect.poll(() => winB.title()).toBe(titleOf(vaultB, roadmapB))
+  await expect(editorOf(winB)).toContainText(ROADMAP_BODY)
+  expect(await windowCount(app)).toBe(2)
+  await expect.poll(() => winA.title()).toBe(titleOf(vaultA, pageA))
+  await expect(winA.locator('.tree__row--active')).toContainText('Welcome page')
+  await shoot(winB, 'g3-04-hot-link-routed')
+})
+
+test('scenario 5 — deep link to a recents-only vault opens a new window on that vault', async () => {
+  // Close the vault-B window (real close path): only vault A stays open, vault B stays in recents.
+  await closeWindow(app, 'wb')
+  await expect.poll(() => windowCount(app)).toBe(1)
+  await expect.poll(async () => (await readState(userData)).windows.map((w) => w.id)).toEqual(['wa'])
+
+  const ideasB = path.join(vaultB, 'Ideas.md')
+  await emitOpenUrl(app, fileLink(ideasB))
+
+  const winNew = await extraWindow(app, ['wa'])
+  expect(await windowCount(app)).toBe(2)
+  await expect(editorOf(winNew)).toContainText(IDEAS_BODY)
+  await expect.poll(() => winNew.title()).toBe(titleOf(vaultB, ideasB)) // rooted at vault B, file open
+  await expect
+    .poll(async () => (await readState(userData)).windows.find((w) => w.id === winParam(winNew))?.root)
+    .toBe(vaultB)
+  await expect.poll(() => winA.title()).toBe(titleOf(vaultA, pageA)) // vault A window untouched
+  await shoot(winNew, 'g3-05-recents-link-new-window')
+})
+
+test('scenario 7 (bonus) — Finder "Open With" (open-file) rides the same link pipeline', async () => {
+  const roadmapA = path.join(vaultA, 'Projects', 'Roadmap.md')
+  await emitOpenFile(app, roadmapA) // main encodes it as a yaseendocs:// link and routes it
+
+  // Routed into the existing vault-A window (its root contains the file) — no new window.
+  await expect.poll(() => winA.title()).toBe(titleOf(vaultA, roadmapA))
+  await expect(editorOf(winA)).toContainText(ROADMAP_BODY)
+  expect(await windowCount(app)).toBe(2)
+  await shoot(winA, 'g3-07-open-file-routed')
+  await quitApp(app)
+})
+
+test('scenario 8 — "Reopen: Last vault": a plain launch brings back only the window of the vault used last; the other two are forgotten (YAZ-2589 D2, D3)', async () => {
+  const pageB = path.join(vaultB, SEED_FILE)
+  // Three saved windows on three vaults, as a quit leaves them; vault B was used last (first in `recents`).
+  const seed = multiWindowState(
+    [
+      { id: 'la', root: vaultA, file: pageA },
+      { id: 'lb', root: vaultB, file: pageB },
+      { id: 'lc', root: vaultC, file: path.join(vaultC, SEED_FILE) },
+    ],
+    [vaultB, vaultA, vaultC],
+  )
+  app = await launchApp({ userData, seedState: { ...seed, settings: { ...seed.settings, startupWindows: 'last' } } })
+  const win = await appWindow(app, 'lb')
+  await expect.poll(() => win.title()).toBe(titleOf(vaultB, pageB))
+  expect(await windowCount(app)).toBe(1)
+  // The windows that did not come back are gone from the state file; their vaults stay in the recents.
+  await expect.poll(async () => (await readState(userData)).windows.map((w) => w.id)).toEqual(['lb'])
+  expect((await readState(userData)).recents.map((r) => r.path)).toEqual([vaultB, vaultA, vaultC])
+  await shoot(win, 'g3-08-last-vault-only')
+  await quitApp(app)
+})

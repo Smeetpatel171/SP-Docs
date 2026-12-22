@@ -1,0 +1,1474 @@
+/* Window tab strip + per-tab editor stack (Tabs I2, GRO-2234). Owned by TabBar.tsx (the
+   feature-CSS convention); .workspace/.tabstack are rendered by App around it. A tablist of
+   pills on the app theme tokens (YAZ-2656). The tab board (YAZ-2648, TabOverview.tsx) is at the
+   end: it stands in the stack's box. */
+
+/* The strip's own colours, per theme (YAZ-2656), every one a theme token or a mix of two. Dark:
+   the row is the page's background and the pills step up from it. Light, where those steps
+   wash out on white: the row takes the sidebar's tint, a pill is a darker step of it, and the
+   active pill wears the app's accent — a tint of it and an edge of it — because a white pill on
+   that row was too quiet. Both come from `--accent`, so a theme that changes it changes the tab. */
+:root {
+  --tab-row: var(--bg-side);
+  --tab-fill: color-mix(in srgb, var(--fg) 8%, transparent);
+  --tab-hover: color-mix(in srgb, var(--fg) 13%, transparent);
+  --tab-active: color-mix(in srgb, var(--accent) 16%, var(--bg));
+  --tab-edge: color-mix(in srgb, var(--accent) 45%, transparent);
+  --tab-text: color-mix(in srgb, var(--fg) 72%, var(--bg));
+}
+
+[data-theme='dark'] {
+  --tab-row: var(--bg);
+  --tab-fill: var(--bg-side);
+  --tab-hover: var(--bg-hover);
+  --tab-active: color-mix(in srgb, var(--fg) 18%, var(--bg));
+  --tab-edge: transparent;
+  --tab-text: var(--fg-muted);
+}
+
+/* The editor half of the app row: tab strip on top, editor stack below. */
+.workspace {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+/* The strip's outer row (YAZ-721): the nav buttons, the scrolling tablist, the "+" and the tail.
+   The look is Linear's bar (YAZ-2656 D12, as the owner changed it): a tall row, every tab a
+   rounded pill centred in it, in three fills — inactive, hover, active — set per theme above. */
+.tabbar-row {
+  display: flex;
+  align-items: center;
+  flex: none;
+  height: 44px;
+  border-bottom: 1px solid var(--border);
+  background: var(--tab-row);
+}
+
+/* Focus mode (YAZ-5375 C): while the Inbox tab shows, the tab row steps aside (App's `data-inbox-focus`). */
+.workspace[data-inbox-focus] > .tabbar-row {
+  display: none;
+}
+
+/* Focus mode hides sidebar (YAZ-6591): while the Inbox tab shows with focusHidesSidebar on, sidebar and its resizer hide. */
+.app[data-inbox-focus-sidebar] > .sidebar-shell,
+.app[data-inbox-focus-sidebar] > .sidebar-resize {
+  display: none;
+}
+
+/* Room at the row's end for the floating "Show right panel" button while that panel is closed (S93). */
+.tabbar-row--end {
+  padding-right: 44px;
+}
+
+.tabbar-nav {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding-left: 8px;
+}
+
+/* Show-sidebar (YAZ-1759), ◀ ▶ (YAZ-721), the grid (YAZ-2648 D8) and the "+" (YAZ-2655): one quiet
+   icon button, always visible — disabled says "nowhere to go". */
+.tabbar-nav__btn,
+.tabbar__new {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  color: var(--fg-muted);
+  border-radius: 6px;
+}
+
+.tabbar-nav__btn svg,
+.tabbar__new svg {
+  width: 16px;
+  height: 16px;
+}
+
+.tabbar-nav__btn:hover:not(:disabled),
+.tabbar__new:hover,
+.tabbar-nav__btn[aria-pressed='true'] {
+  color: var(--fg);
+  background: var(--tab-hover);
+}
+
+.tabbar-nav__btn:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+/* During a drag (YAZ-3808 D5) a greyed ‹ or › lets the drag through to the row, which scrolls the strip and takes the
+   drop: a disabled button hears no drag events of its own. */
+.tabbar-row--drag .tabbar-nav__btn:disabled {
+  pointer-events: none;
+}
+
+/* Overflow (I3, YAZ-2689 D2): the tabs that are not the active one shrink to their floor first, then the strip scrolls; TabBar scrolls the
+   ACTIVE tab into view. The scrolling itself — no scrollbar, an edge fade — is `.scroll-strip`
+   (app.css). The tablist is as wide as its tabs, so the "+" stands right after the last one and
+   stays on show when the strip scrolls (S87); the tail takes the rest of the row. */
+.tabbar {
+  /* The tabs' offset parent: a drag reads its slot from where the layout puts each tab (YAZ-3808 6A). */
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex: 0 1 auto;
+  min-width: 0;
+  height: 100%;
+  padding: 0 6px 0 8px;
+}
+
+.tabbar-tail {
+  flex: 1;
+  align-self: stretch;
+  min-width: 8px;
+}
+
+/* A tab: a pill as wide as its name, from 72px to 200px by default (YAZ-2689), overridden by `--tab-min-w` / `--tab-max-w` (YAZ-6474). Its fill is the pseudo-element. */
+.tabbar__tab {
+  position: relative;
+  isolation: isolate;
+  box-sizing: content-box;
+  display: flex;
+  align-items: center;
+  /* As wide as its name (YAZ-2689 D1): 200px at the most, 72px at the least. NO flex basis and no
+     container query: the strip is as wide as what its tabs hold, so with either one a tab is cut
+     while the row has room. When the row is full the tabs shrink to 72px, and only then the strip
+     scrolls (D2). */
+  flex: 0 1 auto;
+  min-width: var(--tab-min-w, 72px);
+  max-width: var(--tab-max-w, 200px);
+  height: 32px;
+  overflow: hidden;
+}
+
+/* Auto-room for tab IDs when Auto is selected (YAZ-6474, YAZ-6485): scoped independently to active vs unselected tabs. */
+.tabbar-row--active-auto .tabbar__tab--active.tabbar__tab--id-number:not(.tabbar__tab--stacked),
+.tabbar-row--inactive-auto .tabbar__tab:not(.tabbar__tab--active).tabbar__tab--id-number:not(.tabbar__tab--stacked) {
+  min-width: 105px;
+  max-width: 240px;
+}
+
+.tabbar-row--active-auto .tabbar__tab--active.tabbar__tab--id-full:not(.tabbar__tab--stacked),
+.tabbar-row--inactive-auto .tabbar__tab:not(.tabbar__tab--active).tabbar__tab--id-full:not(.tabbar__tab--stacked) {
+  min-width: 130px;
+  max-width: 270px;
+}
+
+.tabbar-row--active-auto .tabbar__tab--active.tabbar__tab--id-full.tabbar__tab--stacked,
+.tabbar-row--inactive-auto .tabbar__tab:not(.tabbar__tab--active).tabbar__tab--id-full.tabbar__tab--stacked {
+  min-width: 96px;
+}
+
+/* Fixed inactive tab width (YAZ-6485): unselected tabs hold their chosen max width without crushing, then the strip scrolls. */
+.tabbar-row--inactive-fixed .tabbar__tab:not(.tabbar__tab--active) {
+  flex-shrink: 0;
+  min-width: min(72px, var(--tab-inactive-max-w, 200px));
+  max-width: var(--tab-inactive-max-w, 200px);
+}
+
+/* Two-line stacked tab IDs (YAZ-6474): uniform 40px pill height across the whole strip so mixed-vault windows stay aligned. */
+.tabbar-row--stacked {
+  height: 52px;
+}
+
+.tabbar-row--stacked .tabbar__tab {
+  height: 40px;
+}
+
+.tabbar__tab::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: 8px;
+  background: var(--tab-fill);
+}
+
+.tabbar__tab:hover::before {
+  background: var(--tab-hover);
+}
+
+.tabbar__tab--active::before,
+.tabbar__tab--active:hover::before {
+  background: var(--tab-active);
+  box-shadow: inset 0 0 0 1px var(--tab-edge);
+}
+
+/* The tab of the page the board highlights (YAZ-2648, boardHighlight.ts): the hover fill and an
+   accent edge, so it reads apart from the active tab, which keeps its own fill under the edge. */
+.tabbar__tab--lit::before,
+.tabbar__tab--lit:hover::before {
+  background: var(--tab-hover);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+.tabbar__tab--lit.tabbar__tab--active::before {
+  background: var(--tab-active);
+}
+
+.tabbar__tab--lit .tabbar__btn {
+  color: var(--fg);
+}
+
+/* The ONE preview tab (YAZ-2648 D1): the next sidebar click reuses it. Italic until it is kept. */
+.tabbar__tab--preview .tabbar__label {
+  font-style: italic;
+}
+
+/* Drag-to-reorder (I3; YAZ-2656 S89). THE LIVE GAP (YAZ-3808 6A), the way Chrome does it: the grabbed tab leaves the
+   strip, and the tabs slide aside to keep an empty place where the drop would land. TabBar sets each tab's `transform`;
+   only the tabs that change side move, one step at a time, and the drop moves nothing, since the strip already shows
+   the new order. The slot is read from the layout, which a transform does not change, so the place under the pointer
+   stays put. It replaces the line of the YAZ-3637 demo, which no tab moved for, on Yaseen's ask in the YAZ-3808 demo.
+   The time is TabBar's `PART_MS`. `--gap-before` and `--gap-after` name the tab the gap opens next to; they draw nothing. */
+.tabbar--parting .tabbar__tab {
+  transition:
+    transform var(--tab-part-ms, 150ms) cubic-bezier(0.2, 0.8, 0.2, 1),
+    flex-shrink var(--tab-part-ms, 150ms) cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.tabbar__tab--dragging {
+  opacity: 0;
+}
+
+/* Room at the strip's end for a tab from elsewhere — another window, the right panel, the tab board — that the tabs
+   after the gap slide into. */
+.tabbar__room {
+  flex: none;
+  align-self: stretch;
+  pointer-events: none;
+  animation: tab-room var(--tab-part-ms, 150ms) cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+@keyframes tab-room {
+  from {
+    width: 0;
+  }
+}
+
+/* No hover look while the tabs part, nor after a drag until the mouse moves (YAZ-3808 6F): the page hears no mouse
+   move during a drag, so its hover stays where the drag began — on the tab that slid into that place, which lit up
+   with its ✕ when the drag ended (Yaseen, in the demo). The tab on show and the board's lit tab keep their own look. */
+.tabbar--hoverless .tabbar__tab:not(.tabbar__tab--active):not(.tabbar__tab--lit):hover::before {
+  background: var(--tab-fill);
+}
+
+.tabbar--hoverless .tabbar__tab:not(.tabbar__tab--active):hover .tabbar__close,
+.tabbar--hoverless .tabbar__close:hover {
+  visibility: hidden;
+}
+
+/* A tab board card's tab where it will land (YAZ-3808 6D): the board clips the card at its edge, under the strip. */
+.tabbar__tab--landing {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  margin: auto 0;
+  box-sizing: border-box;
+  min-width: 0;
+  opacity: 0.75;
+  pointer-events: none;
+  transition: left var(--tab-part-ms, 150ms) cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.tabbar__tab--landing::before {
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tabbar--parting .tabbar__tab,
+  .tabbar__tab--landing {
+    transition: none;
+  }
+
+  .tabbar__room {
+    animation: none;
+  }
+}
+
+.tabbar--drop-empty {
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+
+/* The slide (S88): a tab that joins the strip opens, the ghost of one that left shuts. Its time is
+   TabBar's `SLIDE_MS`, which the row hands down as `--tab-slide-ms`. */
+.tabbar__tab--in {
+  animation: tab-in var(--tab-slide-ms, 150ms) ease-out;
+}
+
+.tabbar__tab--out {
+  animation: tab-in var(--tab-slide-ms, 150ms) ease-in reverse forwards;
+  pointer-events: none;
+}
+
+@keyframes tab-in {
+  from {
+    /* The width of a tab is its name's (YAZ-2689 D1), so the slide runs on the most that it can be. */
+    max-width: 0;
+    min-width: 0;
+    opacity: 0;
+  }
+}
+
+.tabbar__btn {
+  display: flex;
+  align-items: center;
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding: 0 4px 0 12px;
+  font-size: 14px;
+  color: var(--tab-text);
+  white-space: nowrap;
+}
+
+.tabbar__btn[aria-selected='true'] {
+  font-weight: 500;
+  color: var(--fg);
+}
+
+/* A long name fades out at its end. The label is as wide as its room, so a short name is clear of the fade. */
+.tabbar__label {
+  display: flex;
+  align-items: center;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-align: left;
+  /* Room after the name for the fade and for the ✕, which stands over it (YAZ-2689 D4). A short name is clear of both. */
+  padding-right: 18px;
+  mask-image: linear-gradient(to right, #000 calc(100% - 18px), transparent);
+}
+
+/* The Inbox tab's tray (YAZ-5374): the sidebar Inbox row's icon, placed and coloured as a page tab's file icon. */
+.tabbar__inbox-icon {
+  flex: none;
+  margin-right: 6px;
+  color: var(--fg-muted);
+}
+
+/* Wrapper around tab ID + name when `showIds.tabs` is active (YAZ-6474). */
+.tabbar__text {
+  display: flex;
+  align-items: baseline;
+  flex: 1;
+  min-width: 0;
+}
+
+.tabbar__id {
+  flex: none;
+  margin-right: 5px;
+  font-size: 12px;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+  color: var(--fg-muted);
+}
+
+.tabbar__tab--stacked .tabbar__text {
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 1px;
+}
+
+.tabbar__tab--stacked .tabbar__id {
+  margin-right: 0;
+  font-size: 10.5px;
+  line-height: 12px;
+}
+
+.tabbar__tab--stacked .tabbar__name {
+  font-size: 13px;
+  line-height: 16px;
+  max-width: 100%;
+}
+
+/* The name after the file icon and a sleeping tab's zzz (YAZ-4003): it runs on under the label's end and fades there. */
+.tabbar__name {
+  min-width: 0;
+}
+
+/* A tab asleep to save memory (YAZ-3737 D11): three small z's in the muted text colour, so they read as a state, not
+   a button. On the strip they stand before the name, after the file icon, so a long name or a 72px tab never hides
+   them (YAZ-4003, D18); the board's card wears them after its title. */
+.tabbar__asleep,
+.taboverview__asleep {
+  display: inline-flex;
+  margin-left: 4px;
+  color: var(--fg-muted);
+  vertical-align: middle;
+}
+
+.tabbar__asleep {
+  flex: none;
+  margin: 0 4px 0 0;
+}
+
+/* A copy's number (YAZ-4156 10): a small chip at the name's end (demo round 2), left of the label's room for the ✕.
+   The name gives way to it: it is cut and fades before the chip, so a 72px tab still shows it. The chip is generated
+   content with an empty alternative text (3F1), so it is neither the tab's text nor its accessible name; the tooltip
+   says "2 of 3". Its colours are the text's own, mixed, so it reads on a hovered tab in dark too. */
+.tabbar__label[data-copy] > .tabbar__name,
+.tabbar__label[data-copy] > .tabbar__text {
+  overflow: hidden;
+  /* As the label's own fade: only a name that runs into this room fades, so a short name stays clear. */
+  padding-right: 6px;
+  mask-image: linear-gradient(to right, #000 calc(100% - 6px), transparent);
+}
+
+.tabbar__label[data-copy]::after {
+  content: attr(data-copy) / '';
+  flex: none;
+  padding: 0 4px;
+  border-radius: 6px;
+  font-size: 10px;
+  font-style: normal;
+  line-height: 14px;
+  color: var(--fg);
+  background: color-mix(in srgb, var(--fg) 10%, transparent);
+}
+
+.taboverview__asleep {
+  margin-left: 6px;
+}
+
+.taboverview__asleep svg {
+  width: 14px;
+  height: 14px;
+}
+
+/* Shown on hover and on the active tab. */
+.tabbar__close {
+  /* Over the end of the tab, not beside the name (YAZ-2689 D4). It takes no width, so a tab is
+     as wide as its name alone, and a tab under the mouse does not grow. */
+  position: absolute;
+  top: 50%;
+  right: 5px;
+  transform: translateY(-50%);
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  font-size: 10px;
+  line-height: 1;
+  color: var(--fg-muted);
+  border-radius: 50%;
+  visibility: hidden;
+}
+
+.tabbar__tab:hover .tabbar__close,
+.tabbar__tab--active .tabbar__close {
+  visibility: visible;
+}
+
+.tabbar__close:hover {
+  color: var(--fg);
+  background: color-mix(in srgb, var(--fg) 14%, transparent);
+}
+
+/* The active tab never shrinks (YAZ-2689 D3): its name reads whole however many tabs are open, capped by Active tab width (YAZ-6485). */
+.tabbar__tab--active {
+  flex-shrink: 0;
+  min-width: var(--tab-active-min-w, var(--tab-min-w, 72px));
+  max-width: var(--tab-active-max-w, var(--tab-max-w, 200px));
+}
+
+/* A tab from elsewhere over the strip opens as the tab on show (YAZ-3808 6A4): the tab on show now shrinks as the others
+   do while the tabs part, so the drop moves nothing. */
+.tabbar__tab--active.tabbar__tab--yield {
+  flex-shrink: 1;
+}
+
+/* One layer per VISITED tab, all mounted, only the active one visible (GRO-2234 rule 6).
+   Hidden layers use visibility:hidden, NEVER display:none: Chromium resets a scroller's
+   scrollTop once it sits in a display:none subtree, so switching back would lose each tab's
+   scroll position. visibility (plus content-visibility, below) keeps each layer's rendering
+   state — scroll offset, selection and undo history all survive a switch — while still making
+   the hidden layer unfocusable and hit-test invisible. Layers stack absolutely so every editor owns the same box. */
+.tabstack {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.tabstack__layer {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.tabstack__layer--hidden {
+  visibility: hidden;
+  /* YAZ-2195 (🔒 D5: every visited tab stays mounted, until it sleeps — YAZ-3737 5A): a hidden layer also skips
+     style, layout and paint, so tab switches, resizes and theme changes stop paying for every mounted tab. Unlike
+     display:none it keeps each scroller's offset, so rule 6 still holds. */
+  content-visibility: hidden;
+}
+
+/* THE ZOOM (YAZ-2648): two animations on the active tab's layer, each paired with one on the tab
+   board below it. `--zoom-out` rides on a HIDDEN layer: while the board opens, the page shrinks
+   onto its own page of the board and fades, and is then hidden as every other layer is — both
+   visibilities hold "visible" for the length of an animation that ends hidden, so the page is
+   painted all the way and skips layout again after. `--zoom-in` is the way back, on the layer that
+   shows. Transform and opacity only: nothing in the layer is laid out or rendered again, and its
+   scroller keeps its offset. The point and the scale are the board's (TabOverview.tsx), set on
+   the stack. */
+.tabstack__layer--zoom-out {
+  transform-origin: var(--tab-layer-x, 50%) var(--tab-layer-y, 50%);
+  animation: tab-page-shrink var(--tab-zoom-ms, 250ms) cubic-bezier(0.3, 0, 0.2, 1);
+}
+
+.tabstack__layer--zoom-in {
+  transform-origin: var(--tab-layer-x, 50%) var(--tab-layer-y, 50%);
+  animation: tab-page-grow var(--tab-zoom-ms, 250ms) cubic-bezier(0.3, 0, 0.2, 1);
+}
+
+@keyframes tab-page-shrink {
+  from {
+    visibility: visible;
+    content-visibility: visible;
+    opacity: 1;
+    transform: none;
+  }
+  to {
+    visibility: hidden;
+    content-visibility: hidden;
+    opacity: 0;
+    transform: scale(calc(1 / var(--tab-zoom-scale, 4)));
+  }
+}
+
+@keyframes tab-page-grow {
+  from {
+    opacity: 0;
+    transform: scale(calc(1 / var(--tab-zoom-scale, 4)));
+  }
+}
+
+/* ---------- tab board (YAZ-2648 D5–D8, the canvas of YAZ-3343) ---------- */
+
+/* Every open tab as a card on a canvas, over the stack while it shows: the layers under it are
+   hidden, never unmounted while it shows (no tab sleeps then, YAZ-3737 5A), so each page keeps its scroll, caret and undo. The top row stays put;
+   the camera moves the world under it. Every length of the board is a custom property
+   TabOverview.tsx sets from `board.ts`, where the layout reads the same numbers. */
+.taboverview {
+  position: absolute;
+  inset: 0;
+  /* The toolbar reads the board's own width (a container query), not the window's: the sidebar takes some. */
+  container: taboverview / inline-size;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+  transform-origin: var(--tab-zoom-x, 50%) var(--tab-zoom-y, 50%);
+}
+
+/* The board's half of the zoom: it settles in around the page the user came from while that
+   page's layer shrinks onto it (above), and swells again around the page that was chosen. */
+.taboverview[data-zoom='in'] {
+  animation: tab-board-arrive var(--tab-zoom-ms, 250ms) cubic-bezier(0.3, 0, 0.2, 1);
+}
+
+.taboverview[data-zoom='out'] {
+  animation: tab-board-leave var(--tab-zoom-ms, 250ms) cubic-bezier(0.3, 0, 0.2, 1) forwards;
+  pointer-events: none;
+}
+
+@keyframes tab-board-arrive {
+  from {
+    opacity: 0;
+    transform: scale(1.35);
+  }
+}
+
+@keyframes tab-board-leave {
+  to {
+    opacity: 0;
+    transform: scale(1.35);
+  }
+}
+
+/* The top row (YAZ-2739, YAZ-3343 D8): the filter box in the middle column; at the end of the last,
+   "Show all windows", "Tidy up" and "Kill all tabs". The side columns are always equal, so the box
+   stays in the middle of the board; in a narrow board it is the box that gives way. */
+.taboverview__top {
+  flex: none;
+  display: grid;
+  grid-template-columns: minmax(100px, 1fr) minmax(0, 360px) minmax(100px, 1fr);
+  align-items: center;
+  gap: 8px;
+  margin: 20px 16px 8px;
+}
+
+.taboverview__filter {
+  grid-column: 2;
+  width: 100%;
+  padding: 6px 10px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  font: inherit;
+  font-size: 13px;
+  background: var(--bg);
+  color: var(--fg);
+  outline: none;
+}
+
+.taboverview__filter:focus {
+  border-color: var(--fg-muted);
+}
+
+.taboverview__filter::placeholder {
+  color: var(--fg-muted);
+}
+
+.taboverview__actions {
+  grid-column: 3;
+  justify-self: end;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+/* "Kill all tabs" (YAZ-2739) and "Tidy up" (YAZ-3343 D9): the confirm sheet's buttons (`confirm__btn`,
+   app.css), the danger one red: the same colour says the same thing in both places. */
+.taboverview__kill,
+.taboverview__tidy {
+  flex: none;
+  white-space: nowrap;
+}
+
+/* "Show all windows" (D8): a checkbox drawn as a small switch. The box itself is there for the keys and a reader. */
+.taboverview__switch {
+  position: relative;
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  color: var(--fg-muted);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.taboverview__switch input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+}
+
+.taboverview__switch-track {
+  position: relative;
+  width: 26px;
+  height: 15px;
+  border-radius: 8px;
+  background: var(--border);
+  transition: background 120ms ease;
+}
+
+.taboverview__switch-track::after {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: var(--bg);
+  transition: transform 120ms ease;
+}
+
+.taboverview__switch input:checked + .taboverview__switch-track {
+  background: var(--accent);
+}
+
+.taboverview__switch input:checked + .taboverview__switch-track::after {
+  transform: translateX(11px);
+}
+
+.taboverview__switch input:focus-visible + .taboverview__switch-track {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* THE VIEWPORT (YAZ-3343 D4): the canvas's window. It never scrolls: the camera moves the world in it. */
+.taboverview__body {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  user-select: none;
+  touch-action: none;
+  cursor: grab;
+}
+
+.taboverview__body:active {
+  cursor: grabbing;
+}
+
+.taboverview__msg {
+  position: absolute;
+  top: 48px;
+  right: 0;
+  left: 0;
+  margin: 0;
+  color: var(--fg-muted);
+  text-align: center;
+  pointer-events: none;
+}
+
+/* The world: every frame, group and card at its place in px at zoom 1. ONE transform, the camera's, set
+   straight from the board's ref (D4); `data-glide` eases a button's zoom and an arrow's pan. */
+.taboverview__world {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 0;
+  height: 0;
+  transform-origin: 0 0;
+}
+
+.taboverview__world[data-glide] {
+  transition: transform 180ms cubic-bezier(0.3, 0, 0.2, 1);
+}
+
+/* A window's frame (D8): a thin accent-tinted border round its groups, its label above it. */
+.taboverview__frame {
+  position: absolute;
+  box-sizing: border-box;
+  border: 1px solid color-mix(in srgb, var(--accent) 35%, var(--border));
+  border-radius: 18px;
+  background: color-mix(in srgb, var(--accent-soft) 35%, transparent);
+}
+
+.taboverview__frame--mine {
+  border-color: color-mix(in srgb, var(--accent) 60%, var(--border));
+}
+
+/* The frame a "Move to ▸" row points at (D31): an accent ring, as the real window glows. */
+.taboverview__frame--ringed {
+  box-shadow: 0 0 0 3px var(--accent);
+}
+
+.taboverview__frame-label {
+  position: absolute;
+  bottom: 100%;
+  left: 4px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: calc(100% - 8px);
+  height: var(--tab-frame-label-h);
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--fg);
+}
+
+.taboverview__frame-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* A window the board made and keeps hidden until it is shown (D23): muted. */
+.taboverview__frame-hidden {
+  flex: none;
+  padding: 0 6px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--fg-muted);
+}
+
+/* The window's vault or workspace (D34): muted, small; it gives way before the window's name does. */
+.taboverview__frame-vault {
+  flex: 0 1000 auto;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--fg-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.taboverview__frame-here {
+  flex: none;
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--accent);
+}
+
+/* A vault's name, only where the window has two or more (D7). */
+.taboverview__vault-name {
+  position: absolute;
+  height: var(--tab-vault-h);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: var(--tab-vault-h);
+  color: var(--fg);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* One folder's group: a soft region round ALL its cards, moved ones too (board.ts › layoutCanvas). No
+   z-index and no transform: it makes no stacking context, so every card stands above every group. */
+.taboverview__island {
+  position: absolute;
+  box-sizing: border-box;
+  padding: var(--tab-island-pad);
+  border-radius: 14px;
+  background: var(--bg-side);
+}
+
+/* The label row never widens its group: the cards set the width, the label gives way inside it. */
+.taboverview__island-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  box-sizing: border-box;
+  width: 100%;
+  height: var(--tab-label-h);
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--fg-muted);
+}
+
+.taboverview__island-label {
+  display: flex;
+  min-width: 0;
+}
+
+.taboverview__island-path,
+.taboverview__island-leaf {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: pre;
+}
+
+.taboverview__island-path {
+  flex: 0 1000 auto;
+}
+
+.taboverview__island-leaf {
+  flex: 0 1 auto;
+  color: var(--fg);
+}
+
+.taboverview__island-count {
+  flex: none;
+}
+
+.taboverview__island-close {
+  flex: none;
+  margin-left: auto;
+  padding: 2px 5px;
+  font-size: 12px;
+  line-height: 14px;
+  color: var(--fg-muted);
+  border-radius: 4px;
+  /* Opacity, not visibility: the Tab key gets to the button, and its focus shows it. */
+  opacity: 0;
+}
+
+.taboverview__island:hover .taboverview__island-close,
+.taboverview__island-close:focus-visible {
+  opacity: 1;
+}
+
+.taboverview__island-close:hover,
+.taboverview__close:hover {
+  color: var(--fg);
+  background: var(--bg-hover);
+}
+
+/* A card (D15): short and wide, its title row, a "Page: …"
+   line when named, two lines of the page — at its place in its group. It lifts under the pointer. */
+.taboverview__page {
+  position: absolute;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  width: var(--tab-page-w);
+  height: var(--tab-page-h);
+  /* Balanced (D15): the lines sit in the middle of the card, no empty band below. */
+  justify-content: center;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
+  overflow: hidden;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    transform 120ms ease,
+    rotate 120ms ease,
+    box-shadow 120ms ease;
+}
+
+.taboverview__page:hover {
+  transform: translateY(-2px);
+}
+
+/* A folder group or a whole window frame held by the pointer (D16): it, its
+   groups and its cards follow by transform, over everything else, until the drop stores every card's place. */
+.taboverview__island,
+.taboverview__frame,
+.taboverview__frame-label {
+  cursor: grab;
+}
+
+.taboverview__island[data-lifted],
+.taboverview__frame[data-lifted] {
+  z-index: 2;
+  cursor: grabbing;
+}
+
+.taboverview__island[data-lifted] {
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.14);
+}
+
+/* A card held by the pointer (D12): it follows with its own transform, tilted a little, over everything, with
+   no lag. Let go, it settles: the tilt and the shadow ease back in 120ms (the place itself is already right). */
+.taboverview__page[data-lifted] {
+  z-index: 3;
+  rotate: 2deg;
+  transition: none;
+  box-shadow: 0 14px 32px rgba(0, 0, 0, 0.22);
+  cursor: grabbing;
+}
+
+/* The card a pointer carries (YAZ-3808 6E): a copy in a layer above the whole window, so the board's own clip, under
+   its filter and the tab strip, never cuts it. TabOverview places it and moves it; it hears no pointer. On the strip
+   it goes, and only its tab in the gap shows (6D), on Yaseen's ask in the demo. */
+.taboverview__page.taboverview__carry {
+  position: fixed;
+  z-index: 1000;
+  margin: 0;
+  transform-origin: 0 0;
+  pointer-events: none;
+  transition: opacity 120ms ease;
+}
+
+.taboverview__page.taboverview__carry[data-over-strip] {
+  opacity: 0;
+}
+
+/* A drop another window refused (D13): the card slides back to its place. */
+.taboverview__page[data-sliding] {
+  z-index: 3;
+  transition: transform 200ms cubic-bezier(0.3, 0, 0.2, 1);
+}
+
+/* The highlight: the card Enter opens. The pointer and the arrows move the same one. */
+.taboverview__page--current {
+  border-color: var(--fg-muted);
+  box-shadow: 0 3px 12px rgba(0, 0, 0, 0.12);
+}
+
+/* Each window's ACTIVE tab (D33): the strip's active pill — an accent fill and an
+   accent edge all round, in both themes. The highlight keeps its own darker edge and shadow over it. */
+.taboverview__page--active {
+  border-color: color-mix(in srgb, var(--accent) 45%, transparent);
+  background: color-mix(in srgb, var(--accent) 16%, var(--bg));
+}
+
+.taboverview__page--active.taboverview__page--current {
+  border-color: var(--fg-muted);
+}
+
+.taboverview__title {
+  display: -webkit-box;
+  flex: none;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 1;
+  overflow: hidden;
+  /* The title reads at a glance (D15): one line, cut with an ellipsis. */
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 22px;
+  color: var(--fg);
+  overflow-wrap: anywhere;
+}
+
+/* Inline drawing tile title: Excalidraw icon + single-line truncated title (YAZ-6468). */
+.taboverview__title--drawing {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.taboverview__title-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+
+/* A copy's card keeps the top-right corner for its "1 of 2" (D11). */
+.taboverview__page--copy .taboverview__title {
+  padding-right: 42px;
+}
+
+.taboverview__page--preview .taboverview__title {
+  font-style: italic;
+}
+
+/* A window frame's card says its folder (D17: no folder boxes inside frames): grey, one line, under
+   its title; its text then keeps one line, so the card stays a card. */
+.taboverview__folder {
+  flex: none;
+  overflow: hidden;
+  font-size: 11.5px;
+  line-height: 15px;
+  color: var(--fg-muted);
+  opacity: 0.8;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Under a folder line and a "Page:" line the page keeps one line; the card is 96 px. */
+.taboverview__page--framed .taboverview__pagename + .taboverview__lines {
+  -webkit-line-clamp: 1;
+}
+
+/* Zoomed far out (camera's `data-far`, zoom < 0.6): the title alone, which still reads. The carried copy of a card
+   (YAZ-3808 6E) stands outside the board, so it carries the mark itself. */
+.taboverview[data-far] .taboverview__lines,
+.taboverview[data-far] .taboverview__pagename,
+.taboverview[data-far] .taboverview__folder,
+.taboverview__carry[data-far] .taboverview__lines,
+.taboverview__carry[data-far] .taboverview__pagename,
+.taboverview__carry[data-far] .taboverview__folder {
+  display: none;
+}
+
+/* Under a display name, the page's own name (D11): muted, one line. */
+.taboverview__pagename {
+  flex: none;
+  margin-top: 1px;
+  overflow: hidden;
+  font-size: 11.5px;
+  line-height: 15px;
+  color: var(--fg-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* "1 of 2" (D11): which copy of the path this card is. The ✕ takes the corner while it shows. */
+.taboverview__copy {
+  position: absolute;
+  top: 11px;
+  right: 8px;
+  padding: 1px 6px;
+  border-radius: 8px;
+  font-size: 11px;
+  line-height: 15px;
+  color: var(--fg-muted);
+  background: var(--bg-hover);
+  white-space: nowrap;
+}
+
+.taboverview__page:hover .taboverview__copy,
+.taboverview__page--current .taboverview__copy {
+  visibility: hidden;
+}
+
+/* The page's first lines (D6): plain text, the page's own line breaks kept, two at most on a card — the
+   preview panel is the place to read (D18). */
+.taboverview__lines {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  margin-top: 3px;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--fg-muted);
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+/* A drawing's picture (YAZ-3343 D6), a strip under its name: the whole board, contained. */
+.taboverview__shot {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  margin-top: 3px;
+  align-items: center;
+  justify-content: center;
+}
+
+.taboverview__picture {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+  pointer-events: none;
+}
+
+.taboverview__inline-shot {
+  width: 100%;
+  height: 100%;
+  background: transparent;
+  pointer-events: none;
+}
+
+.taboverview__inline-shot .inline-drawing-preview__body--compact {
+  padding: 0;
+}
+
+.taboverview__inline-shot .editor-msg {
+  margin: 0;
+  font-size: 12px;
+}
+
+/* The strip's ✕, shown the way the strip shows it: on the card under the pointer or the highlight. */
+.taboverview__close {
+  position: absolute;
+  top: 9px;
+  right: 6px;
+  padding: 3px 5px;
+  font-size: 12px;
+  line-height: 1;
+  color: var(--fg-muted);
+  border-radius: 4px;
+  background: var(--bg);
+  visibility: hidden;
+}
+
+.taboverview__page:hover .taboverview__close,
+.taboverview__page--current .taboverview__close {
+  visibility: visible;
+}
+
+/* An armed ✕ (D27): a small red Close in its place, on show until it is clicked again or let go. */
+.taboverview .taboverview__close--armed,
+.taboverview .taboverview__close--armed:hover,
+.taboverview .taboverview__close--armed:focus-visible,
+.taboverview .taboverview__close--armed:active {
+  visibility: visible;
+  opacity: 1;
+  padding: 3px 8px;
+  border-radius: 10px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #fff;
+  background: var(--danger);
+}
+
+/* A frame menu's close clicked once (D21): red AT ONCE, and under the pointer, focus and a press too — the
+   menu's own hover must not win. The danger token of Kill all's button (`confirm__btn--danger`), in both themes. */
+.ctx-menu .ctx-menu__item.taboverview__armed,
+.ctx-menu .ctx-menu__item.taboverview__armed:hover:not(:disabled),
+.ctx-menu .ctx-menu__item.taboverview__armed:focus-visible,
+.ctx-menu .ctx-menu__item.taboverview__armed:active {
+  color: #fff;
+  background: var(--danger);
+}
+
+/* A close of the pick bar clicked once (D27): red, as an armed ✕, under the pointer too. It keeps its label and its
+   width, so no button of the bar moves (YAZ-3374); what the next click does stands in a red hint above it. */
+.taboverview__pick button.taboverview__armed,
+.taboverview__pick button.taboverview__armed:hover,
+.taboverview__pick button.taboverview__armed:focus-visible {
+  color: #fff;
+  background: var(--danger);
+}
+
+.taboverview__pick-hint {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 3px 8px;
+  border-radius: 6px;
+  font-size: 11.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  color: #fff;
+  background: var(--danger);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.12);
+  pointer-events: none;
+}
+
+/* A picked card (shift-click): the accent, as an outline. The highlight keeps its shadow under it. */
+.taboverview__page--picked {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent);
+}
+
+.taboverview__page--picked.taboverview__page--current {
+  box-shadow:
+    0 0 0 2px var(--accent),
+    0 3px 12px rgba(0, 0, 0, 0.12);
+}
+
+/* The board's toolbar (D24), bottom left as on Excalidraw: ONE row at every common width — the fit keeps the cards
+   above it (`TOOLBAR_INSET`), and the pick bar stands over it. */
+.taboverview__zoom {
+  position: absolute;
+  left: 16px;
+  bottom: 14px;
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 4px;
+}
+
+/* A narrow board: the switch says its name in its tooltip only. */
+@container taboverview (max-width: 640px) {
+  .taboverview__switch-text {
+    display: none;
+  }
+}
+
+/* The switch and Tidy up joined the camera's controls (D24): the same compact family. */
+.taboverview__zoom .taboverview__switch,
+.taboverview__zoom .taboverview__tidy {
+  height: 34px;
+  padding: 0 8px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--bg);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.1);
+}
+
+.taboverview__zoom .taboverview__tidy {
+  min-width: 0;
+  font-size: 12.5px;
+  color: var(--fg);
+}
+
+.taboverview__zoom .taboverview__tidy:disabled {
+  opacity: 0.5;
+}
+
+.taboverview__toolbar-divider {
+  width: 1px;
+  height: 22px;
+  background: var(--border);
+}
+
+.taboverview__zoom-pill,
+.taboverview__zoom-fit {
+  border: 1px solid var(--border);
+  background: var(--bg);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.1);
+}
+
+.taboverview__zoom-pill {
+  display: flex;
+  padding: 3px;
+  border-radius: 10px;
+}
+
+.taboverview__zoom button {
+  min-width: 28px;
+  height: 26px;
+  border-radius: 7px;
+  font-size: 15px;
+  line-height: 1;
+  color: var(--fg-muted);
+}
+
+.taboverview__zoom .taboverview__zoom-percent {
+  min-width: 48px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.taboverview__zoom .taboverview__zoom-fit {
+  height: 34px;
+  min-width: 34px;
+  border-radius: 10px;
+}
+
+.taboverview__zoom button:hover {
+  color: var(--fg);
+  background: var(--bg-hover);
+}
+
+.taboverview__zoom .taboverview__snap--on,
+.taboverview__zoom .taboverview__snap--on:hover {
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+
+/* "Open tabs here…" (D22): the app's search over the board, beside its window's frame. */
+.taboverview__search {
+  position: absolute;
+  z-index: 6;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  width: 360px;
+  max-height: min(480px, calc(100% - 24px));
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--bg);
+  box-shadow: 0 12px 36px rgba(0, 0, 0, 0.18);
+  overflow: hidden;
+}
+
+.taboverview__search .search-results {
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.taboverview__search-head {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 4px 6px;
+  font-size: 12px;
+  color: var(--fg-muted);
+}
+
+.taboverview__search-head b {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--fg);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.taboverview__search-close {
+  margin-left: auto;
+  padding: 2px 5px;
+  border-radius: 4px;
+}
+
+.taboverview__search-close:hover {
+  background: var(--bg-hover);
+}
+
+/* An empty frame's vault chip (D22): which vaults the window shows, and a way to switch while it is empty. */
+.taboverview__vault-chip {
+  flex: none;
+  padding: 1px 8px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--fg-muted);
+  background: var(--bg);
+}
+
+.taboverview__vault-chip:hover {
+  color: var(--fg);
+  background: var(--bg-hover);
+}
+
+/* The pick's bar, middle, over the toolbar's row (so the two never meet), only while cards are picked: a count and what can be done with them. */
+.taboverview__pick {
+  position: absolute;
+  bottom: 58px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px 4px 4px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.1);
+  font-size: 12px;
+}
+
+.taboverview__pick-count {
+  margin-right: 6px;
+  color: var(--fg-muted);
+}
+
+.taboverview__pick button {
+  position: relative;
+  padding: 3px 8px;
+  border-radius: 5px;
+}
+
+.taboverview__pick button:hover {
+  background: var(--bg-hover);
+}
+
+/* No motion asked for: the board and the page change places at once (App skips the way out too),
+   the camera jumps, a refused card is back at once, and no tab of the
+   strip slides (TabBar makes no ghost). */
+@media (prefers-reduced-motion: reduce) {
+  .taboverview[data-zoom],
+  .tabstack__layer--zoom-out,
+  .tabstack__layer--zoom-in {
+    animation: none;
+  }
+
+  .taboverview__page,
+  .taboverview__page[data-sliding],
+  .taboverview__world[data-glide],
+  .taboverview__switch-track,
+  .taboverview__switch-track::after {
+    transition: none;
+  }
+
+  .tabbar__tab {
+    animation: none;
+    transition: none;
+  }
+}
+
+/* A tab's display name as a field (YAZ-2949 D4): where the name stood. It grows with the text as it is
+   typed, so a long name is never cut (S6); after ⏎ the tab is as wide as every tab again (S7). */
+.tabbar__tab--renaming {
+  max-width: none;
+  flex-shrink: 0;
+}
+
+.tabbar__tab--renaming .tabbar__close {
+  display: none;
+}
+
+.tabbar__rename,
+.taboverview__rename {
+  field-sizing: content;
+  min-width: 8ch;
+  padding: 1px 4px;
+  border: 1px solid var(--accent);
+  border-radius: 4px;
+  outline: none;
+  font: inherit;
+  color: inherit;
+  background: var(--bg);
+}
+
+.tabbar__rename {
+  margin: 0 8px;
+}
+
+/* On the board the card keeps its size: the field floats over it and over its neighbours, up to the board's edge. */
+.taboverview__page--renaming {
+  overflow: visible;
+  z-index: 3;
+}
+
+.taboverview__rename {
+  position: relative;
+  max-width: calc(100vw - 64px);
+  font-size: 15px;
+  font-weight: 600;
+}

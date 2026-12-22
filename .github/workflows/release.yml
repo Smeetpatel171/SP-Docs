@@ -1,0 +1,180 @@
+# Release build: on a `v*` tag push (or manual dispatch with a tag), build the Mac dmg on a
+# macOS runner and the Windows installer on a Windows runner, then attach both to the
+# GitHub release for that tag (creating the release if it does not exist yet). The Mac app is signed with
+# the self-signed certificate from the repo secrets (YAZ-2976 D1); without them the Mac job fails.
+name: release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Existing tag to build and attach assets to (e.g. v0.9.12)'
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    # This job has no signing secrets or write token. Resolve the tag once, then pass an
+    # immutable commit to the build so a manual dispatch cannot sign an arbitrary branch.
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      tag: ${{ steps.release.outputs.tag }}
+      commit: ${{ steps.release.outputs.commit }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Validate the release tag
+        id: release
+        shell: bash
+        env:
+          RELEASE_TAG: ${{ github.event.inputs.tag || github.ref_name }}
+        run: |
+          set -euo pipefail
+          # No pre-release suffix: the updater reads `releases/latest`, and this action publishes each tag as a
+          # normal release, so `v1.0.14-beta.1` would reach every user (YAZ-2986).
+          # Two numbers from 2.1 on (v2.1, v2.2, …); three still pass for an old-style tag.
+          if [[ ! "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+(\.[0-9]+)?$ ]]; then
+            echo "::error::Use a version tag such as v2.1. Branch names and pre-release tags are not accepted."
+            exit 1
+          fi
+          COMMIT="$(git rev-parse --verify "refs/tags/${RELEASE_TAG}^{commit}")"
+          if ! git merge-base --is-ancestor "$COMMIT" refs/remotes/origin/main; then
+            echo "::error::The release tag must point to code already on main."
+            exit 1
+          fi
+          # The build stamps the root package.json version into the app. A tag that says another version
+          # would make every user download the release again at each check (YAZ-2986).
+          # package.json keeps three numbers (`2.1.0`); the tag may drop a third number that is 0 (`v2.1`).
+          VERSION="$(git show "${COMMIT}:package.json" | jq -r .version)"
+          SHORT="$VERSION"
+          if [[ "$VERSION" =~ ^([0-9]+\.[0-9]+)\.0$ ]]; then SHORT="${BASH_REMATCH[1]}"; fi
+          if [[ "$RELEASE_TAG" != "v${VERSION}" && "$RELEASE_TAG" != "v${SHORT}" ]]; then
+            echo "::error::The tag ${RELEASE_TAG} does not match the version ${VERSION} in package.json at ${COMMIT}."
+            exit 1
+          fi
+          printf 'tag=%s\ncommit=%s\n' "$RELEASE_TAG" "$COMMIT" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: validate
+    timeout-minutes: 30
+    permissions:
+      contents: write # Required by the release upload; checkout does not retain this token.
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-latest
+            script: desktop:build
+            glob: desktop/dist-app/*.dmg
+          - os: windows-latest
+            script: desktop:build:win
+            glob: desktop/dist-app/*.exe
+          - os: ubuntu-latest
+            script: desktop:build:linux
+            glob: |
+              desktop/dist-app/*-linux-*.tar.gz
+              desktop/dist-app/*-linux-*.deb
+              desktop/dist-app/*-linux-*.AppImage
+          - os: ubuntu-24.04-arm
+            script: desktop:build:linux
+            glob: |
+              desktop/dist-app/*-linux-*.tar.gz
+              desktop/dist-app/*-linux-*.deb
+              desktop/dist-app/*-linux-*.AppImage
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ needs.validate.outputs.commit }}
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+          cache: npm
+      # The drawing engine's build (YAZ-3572 E4): its five dist/ folders and the stamp in them, keyed on every file
+      # its build reads (`ENGINE_INPUTS` in tools/buildEngine.mjs). A hit makes `npm run engine:build` a no-op; a miss
+      # builds it (about a minute here; longer on a hosted runner, not measured yet) and saves it at the end of the job.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: engine/packages/*/dist
+          key: engine-${{ runner.os }}-${{ hashFiles('engine/package.json', 'engine/yarn.lock', 'engine/tsconfig.json', 'engine/.env.development', 'engine/.env.production', 'engine/scripts/**', 'engine/packages/tsconfig.base.json', 'engine/packages/utils/**', 'engine/packages/common/**', 'engine/packages/math/**', 'engine/packages/fractional-indexing/**', 'engine/packages/element/**', 'engine/packages/excalidraw/**') }}
+      - run: npm ci
+      # The free self-signed certificate "Yaseen Local Signing" (YAZ-2976 D1, made for YAZ-2770), from two
+      # repo secrets, in a temporary keychain. `desktop/build/adhocSign.cjs` signs the Mac app with it.
+      - name: Import the signing certificate
+        if: runner.os == 'macOS'
+        env:
+          SIGN_CERT_P12_BASE64: ${{ secrets.SIGN_CERT_P12_BASE64 }}
+          SIGN_CERT_PASSWORD: ${{ secrets.SIGN_CERT_PASSWORD }}
+        run: |
+          set -euo pipefail
+          umask 077
+          trap 'rm -f "$RUNNER_TEMP/cert.p12"' EXIT
+          if [ -z "$SIGN_CERT_P12_BASE64" ] || [ -z "$SIGN_CERT_PASSWORD" ]; then
+            echo "::error title=No signing certificate::Set the secrets SIGN_CERT_P12_BASE64 and SIGN_CERT_PASSWORD. A Mac release never ships an ad-hoc build."
+            exit 1
+          fi
+          KEYCHAIN="$RUNNER_TEMP/signing.keychain-db"
+          KEYCHAIN_PASSWORD="$(openssl rand -hex 24)"
+          echo "::add-mask::$KEYCHAIN_PASSWORD"
+          printf '%s' "$SIGN_CERT_P12_BASE64" | base64 --decode > "$RUNNER_TEMP/cert.p12"
+          security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security set-keychain-settings -lut 21600 "$KEYCHAIN"
+          security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security import "$RUNNER_TEMP/cert.p12" -f pkcs12 -P "$SIGN_CERT_PASSWORD" -k "$KEYCHAIN" -T /usr/bin/codesign
+          # Without this, codesign shows a window that asks for the key, and the job hangs.
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN" > /dev/null
+          # The temporary keychain goes first in the search list, so codesign finds the certificate.
+          security list-keychains -d user -s "$KEYCHAIN" $(security list-keychains -d user | tr -d '"')
+          rm -f "$RUNNER_TEMP/cert.p12"
+          security find-identity -p codesigning "$KEYCHAIN"
+      - name: Add swap for Linux release build
+        if: runner.os == 'Linux'
+        run: |
+          sudo fallocate -l 4G /tmp/ci-swapfile
+          sudo chmod 600 /tmp/ci-swapfile
+          sudo mkswap /tmp/ci-swapfile
+          sudo swapon /tmp/ci-swapfile
+      - run: npm run ${{ matrix.script }}
+        env:
+          # electron-builder signs nothing itself (`mac.identity: null`): `adhocSign.cjs` signs the Mac app. Windows stays unsigned.
+          CSC_IDENTITY_AUTO_DISCOVERY: false
+          # A Mac build without the certificate fails instead of falling back to ad-hoc (YAZ-2976 S27).
+          REQUIRE_SIGN_IDENTITY: ${{ runner.os == 'macOS' && '1' || '0' }}
+          # Monaco (the code tab, YAZ-3438) needs more build heap than Node's default on the hosted runners.
+          NODE_OPTIONS: ${{ runner.os == 'Linux' && '--max-old-space-size=5120' || '--max-old-space-size=6144' }}
+      - name: Show the signature
+        if: runner.os == 'macOS'
+        run: codesign -d -r- "desktop/dist-app/mac-arm64/Smeet Docs.app"
+      # The spell checker helper (YAZ-4464 S4) ships in the packed app, is signed with the app's certificate, and answers there.
+      - name: Check the packed spell checker helper
+        if: runner.os == 'macOS'
+        run: |
+          set -euo pipefail
+          APP="desktop/dist-app/mac-arm64/Smeet Docs.app"
+          SPELLER="$APP/Contents/Resources/bin/speller"
+          codesign --verify --deep --strict "$APP"
+          codesign --verify --strict "$SPELLER"
+          SIGNED="$(codesign -dv "$SPELLER" 2>&1)"
+          echo "$SIGNED"
+          grep -qF 'Identifier=com.smeetpatel171.smeetdocs.speller' <<< "$SIGNED"
+          ANSWER="$(printf 'relavent\n' | "$SPELLER")"
+          echo "speller: relavent -> $ANSWER"
+          grep -qF '["relevant"' <<< "$ANSWER"
+      - uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
+        with:
+          tag_name: ${{ needs.validate.outputs.tag }}
+          files: ${{ matrix.glob }}
+          fail_on_unmatched_files: true
+      - name: Delete the temporary keychain
+        if: always() && runner.os == 'macOS'
+        run: |
+          rm -f "$RUNNER_TEMP/cert.p12"
+          security delete-keychain "$RUNNER_TEMP/signing.keychain-db" || true

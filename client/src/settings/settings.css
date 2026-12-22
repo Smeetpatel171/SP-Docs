@@ -1,0 +1,3931 @@
+/*
+ * The settings dialog (YAZ-1679) — classes applied by SettingsDialog.tsx, SettingRow.tsx and the
+ * registry's controls. Obsidian's shape: a centred sheet, page nav + search down the left, the
+ * page's rows on the right. The overlay repeats the drawing modal's (drawingModal.css): fixed,
+ * centred, the same scrim, the same z-index — one modal is open at a time, and this is it.
+ *
+ * Everything is themed through app.css's tokens, so the `[data-theme='dark']` block there covers
+ * this file without a dark rule of its own.
+ */
+
+/* The "What's new" sheet's overlay is this one (YAZ-2976). */
+.settings-overlay,
+.whats-new-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.35);
+}
+
+/*
+ * `min-height: 0` on the grid AND on both columns is load-bearing: a grid item's default
+ * `min-height: auto` sizes to its content, and the pane would grow past the sheet instead of
+ * scrolling inside it.
+ */
+.settings-dialog {
+  position: relative; /* the close button pins to the sheet, not to the scrolling pane */
+  display: grid;
+  grid-template-columns: 210px minmax(0, 1fr);
+  width: min(920px, calc(100vw - 48px));
+  height: min(680px, calc(100vh - 64px));
+  min-height: 0;
+  /* Yasin's fifth call: the dialog reads at ~120% by default — the base size; row labels and
+     the empty line inherit it, and every other size below is a deliberate step from it. */
+  font-size: 15px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.2);
+  overflow: hidden;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes settings-dialog-in {
+    from {
+      opacity: 0;
+      transform: scale(0.985);
+    }
+    to {
+      opacity: 1;
+      transform: scale(1);
+    }
+  }
+
+  .settings-dialog {
+    animation: settings-dialog-in 90ms cubic-bezier(0.16, 1, 0.3, 1);
+  }
+}
+
+/* ---------- nav column ---------- */
+
+.settings-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-height: 0;
+  padding: 14px 10px;
+  background: var(--bg-side);
+  border-right: 1px solid var(--border);
+  overflow-y: auto;
+}
+
+/* The search box: ColumnSearch's look (views.css `.column-search`), in the nav's own scale. */
+.settings-search {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  margin-bottom: 10px;
+  padding: 6px 10px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg);
+}
+
+.settings-search:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 12%, transparent);
+}
+
+.settings-search svg {
+  width: 14px;
+  height: 14px;
+  flex: none;
+  color: var(--fg-muted);
+}
+
+.settings-search input {
+  width: 100%;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--fg);
+  font: inherit;
+  font-size: 14px;
+}
+
+.settings-search input::placeholder {
+  color: var(--fg-muted);
+}
+
+.settings-search button {
+  padding: 0 3px;
+  font-size: 18px;
+  line-height: 18px;
+  color: var(--fg-muted);
+}
+
+.settings-nav__item {
+  display: block;
+  width: 100%;
+  padding: 7px 12px;
+  border-radius: 6px;
+  text-align: left;
+  font-size: 14px;
+  color: var(--fg);
+}
+
+.settings-nav__item:hover {
+  background: var(--bg-hover);
+}
+
+.settings-nav__item[aria-current] {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+/* Active-page left-nav sub-TOC (YAZ-6488): indented group jump links shown only under the open section. */
+.settings-nav__subs {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  margin: 2px 0 6px 14px;
+  padding-left: 10px;
+  border-left: 1.5px solid var(--border);
+}
+
+.settings-nav__sub {
+  display: block;
+  width: 100%;
+  padding: 4px 8px;
+  border-radius: 5px;
+  text-align: left;
+  font-size: 12.5px;
+  line-height: 1.3;
+  color: var(--fg-muted);
+}
+
+.settings-nav__sub:hover {
+  background: var(--bg-hover);
+  color: var(--fg);
+}
+
+.settings-nav__sub--active {
+  color: var(--accent);
+  font-weight: 500;
+  background: color-mix(in srgb, var(--accent) 7%, transparent);
+}
+
+/* Between the settings pages and the reference pages (Hotkeys). */
+.settings-nav__divider {
+  width: auto;
+  margin: 8px 6px;
+  border: 0;
+  border-top: 1px solid var(--border);
+}
+
+/* ---------- content pane ---------- */
+
+/*
+ * One section to a page (YAZ-2709), or the hits of a search. The pane scrolls a page that is
+ * longer than the sheet; a nav click puts it back to the top (SettingsDialog.tsx `showPage`).
+ */
+.settings-pane {
+  min-height: 0;
+  padding: 24px 28px;
+  overflow: auto;
+}
+
+.settings-dialog__close {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  /* The pane comes later in the tree, so a positioned box in it (a dropdown's wrapper) that scrolls
+     under the button would otherwise paint OVER it and eat the click (DL8, found when the pane
+     itself was positioned). Over the open find bar's band (z-index 3, YAZ-5978) too. */
+  z-index: 4;
+  display: flex;
+  padding: 6px 9px;
+  border-radius: 6px;
+  font-size: 14px;
+  color: var(--fg-muted);
+}
+
+.settings-dialog__close:hover {
+  color: var(--fg);
+  background: var(--bg-hover);
+}
+
+/*
+ * Obsidian's structure (Yasin's third call): headings sit in the open, rows sit in CARDS, and the
+ * only lines on the page are the hairlines BETWEEN rows inside one card. Sections are separated
+ * by whitespace alone — no divider, no line under a last row.
+ */
+.settings-section + .settings-section {
+  margin-top: 32px;
+}
+
+/* The section title — the page's H1 visually. */
+.settings-section__title {
+  margin: 0 0 14px;
+  padding-right: 36px; /* clear of the close button */
+  font-size: 20px;
+  font-weight: 600;
+  color: var(--fg);
+}
+
+/* The one section-level page (Sync: these settings travel with the vault, not the app). */
+.settings-section__note {
+  margin: -6px 0 14px;
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--fg-muted);
+}
+
+/* Derived Global tab banner (YAZ-6680): compact note showing these settings apply everywhere on this Mac. */
+.settings-global-banner {
+  margin: -4px 0 16px;
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg-side);
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--fg-muted);
+}
+
+/* Major group divider (YAZ-6488): clearly thicker and higher-contrast than 1px in-card row hairlines. */
+.settings-group + .settings-group {
+  margin-top: 26px;
+  padding-top: 24px;
+  border-top: 2.5px solid color-mix(in srgb, var(--fg) 18%, var(--border));
+}
+
+/* Group title + hint: above the card, outside it. */
+.settings-group__title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--fg);
+}
+
+.settings-group__hint {
+  margin: 3px 0 0;
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--fg-muted);
+}
+
+/* The card: 18px inset for the row text; the rows' own padding gives the vertical rhythm. */
+.settings-group__card {
+  padding: 6px 18px;
+  border-radius: 10px;
+  background: var(--bg-side);
+}
+
+.settings-group__title + .settings-group__card,
+.settings-group__hint + .settings-group__card {
+  margin-top: 10px;
+}
+
+/* Dark `--bg-side` sits close to `--bg`; an outline keeps the card reading as a card. */
+[data-theme='dark'] .settings-group__card {
+  border: 1px solid var(--border);
+}
+
+.settings-empty {
+  margin: 12px 0 0;
+  color: var(--fg-muted);
+}
+
+/* ---------- rows (SettingRow.tsx) ---------- */
+
+.setting {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 12px 0;
+}
+
+/* The hairline lives BETWEEN rows: none above the first, none under the last. */
+.setting + .setting {
+  border-top: 1px solid var(--border);
+}
+
+.setting--wide {
+  flex-direction: column;
+  align-items: stretch;
+}
+
+/* A bare row (YAZ-3068 D16): the control alone, full width, with no label above it and so no gap. */
+.setting--bare {
+  display: block;
+}
+
+.setting__text {
+  min-width: 0;
+}
+
+.setting__label {
+  margin: 0;
+  color: var(--fg);
+}
+
+.setting__label-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.setting__override-dot {
+  width: 6px;
+  height: 6px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+.setting__reset {
+  padding: 1px 7px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--bg);
+  color: var(--fg-muted);
+  font-size: 11.5px;
+  line-height: 1.4;
+  cursor: pointer;
+}
+
+.setting__reset:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.setting__scope-badge {
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--fg) 7%, transparent);
+  color: var(--fg-muted);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.4;
+}
+
+.setting__scope-note {
+  margin: 2px 0 0;
+  font-size: 12px;
+  line-height: 1.35;
+  color: var(--accent);
+}
+
+/* ---------- top-of-settings scope switcher (YAZ-6546, YAZ-6556) ---------- */
+
+.settings-scope-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0 36px 16px 0;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg-side);
+}
+
+.settings-scope__tabs {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 3px;
+}
+
+.settings-scope__tab,
+.settings-scope__vault-pick {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 10px;
+  border-radius: 6px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--fg-muted);
+  background: transparent;
+}
+
+.settings-scope__tab:hover {
+  color: var(--fg);
+  background: var(--bg-hover);
+}
+
+.settings-scope__tab--active {
+  color: var(--accent);
+  background: var(--bg);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
+}
+
+.settings-scope__vault-btn {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.settings-scope__select {
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  padding: 2px 6px;
+  background: var(--bg);
+  color: var(--fg);
+  font: inherit;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+
+.settings-scope__reset-all {
+  padding: 4px 9px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg);
+  color: var(--fg-muted);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.settings-scope__reset-all:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+
+/* Sub-label under a setting whose consequence is not obvious from the switch (GRO-2272). */
+.setting__hint {
+  margin: 3px 0 0;
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--fg-muted);
+}
+
+.setting__control {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.setting--wide .setting__control {
+  flex-direction: column;
+  align-items: stretch;
+  margin-top: 10px;
+}
+
+/* ---------- controls (moved from app.css's GRO-2024 popover block) ---------- */
+
+.settings__options {
+  display: flex;
+  gap: 4px;
+}
+
+/* On a card's side tint the controls keep the page background, so they read as controls. */
+.settings__option {
+  padding: 6px 12px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  font-size: 14px;
+  white-space: nowrap;
+  background: var(--bg);
+  color: var(--fg);
+}
+
+.settings__option:hover:not(:disabled) {
+  background: var(--accent-soft);
+}
+
+.settings__option--active {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+/*
+ * The dropdown (controls.tsx `Select`): a compact pill like the option buttons. The chevron is a
+ * masked pseudo-element on the wrapper — a <select> takes none — so it is painted in a token
+ * (`--fg-muted`) and follows the theme, where a background-image SVG could not.
+ */
+.settings__select-wrap {
+  position: relative;
+  display: inline-flex;
+}
+
+.settings__select {
+  appearance: none;
+  padding: 6px 30px 6px 12px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg);
+  font: inherit;
+  font-size: 14px;
+  color: var(--fg);
+  cursor: pointer;
+  outline: none;
+}
+
+.settings__select:focus-visible {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 12%, transparent);
+}
+
+.settings__select-wrap::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  right: 10px;
+  width: 12px;
+  height: 12px;
+  transform: translateY(-50%);
+  pointer-events: none;
+  background: var(--fg-muted);
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10' fill='none' stroke='%23000' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m2.5 3.75 2.5 2.5 2.5-2.5'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+
+.settings__color {
+  width: 40px;
+  height: 30px;
+  padding: 0 3px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg);
+  cursor: pointer;
+}
+
+/* The root-relative folder input under "In the folder specified below". */
+.settings__input {
+  width: 100%;
+  margin-top: 8px;
+  padding: 6px 10px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  font: inherit;
+  font-size: 14px;
+  background: var(--bg);
+  color: var(--fg);
+  outline: none;
+}
+
+/* A multi-line setting (the new cell note template, round 3 of the YAZ-3818 demo): Markdown, so a fixed-width font. */
+.settings__textarea {
+  resize: vertical;
+  min-height: 60px;
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 13px;
+}
+
+.settings__input:focus {
+  border-color: var(--accent);
+}
+
+.settings__input--error {
+  border-color: var(--danger);
+}
+
+/* A review list (the FSRS weights, YAZ-4946): the whole list shows, wrapped; no second gap under the hint. The box
+   grows to its text (`field-sizing: content`, YAZ-4964): 21 numbers take 3 lines at 960 px, more in a narrow window,
+   and a fixed `rows` cut the last line. Its width stays the row's (`.settings__input`'s 100%), so it never runs past
+   the panel's side. */
+.settings__input--list {
+  margin-top: 0;
+  field-sizing: content;
+  max-width: 100%;
+  /* A floor of 3 lines (with the field's padding and border); the text grows it past that. */
+  min-height: calc(3lh + 14px);
+  resize: none;
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 12px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+/* A review number (YAZ-2322): the same field, a few digits wide, on the row beside its unit. */
+.settings__input--number {
+  width: 64px;
+  margin: 0 4px 0 0;
+  text-align: right;
+}
+
+/* A field that fills its button row (YAZ-3038, Draw's: a pasted API key): the value is long, and the row's buttons sit beside it. */
+.settings__input--fill {
+  flex: 1 1 12rem;
+  min-width: 0;
+}
+
+/*
+ * The resolved path a row reports (Settings › Images › Library folder, YAZ-3038). It is the row's real
+ * content, so it sits above the buttons in a `wide` row — long, monospaced, and allowed to wrap
+ * anywhere rather than pushing the dialog sideways. The Pixabay key's "Key set" line uses it too.
+ */
+.settings__path {
+  margin: 0 0 8px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12px;
+  color: var(--fg-muted);
+  overflow-wrap: anywhere;
+}
+
+/* A saved secret's yes/no (Settings › Images › Pixabay API key, YAZ-4157 demo 6F): a sentence, not a path, and green
+   once a key is saved, so a saved key never reads as a missing one. */
+.settings__key-status {
+  margin: 0 0 8px;
+  font-size: 12px;
+  color: var(--fg-muted);
+}
+
+.settings__key-status.is-set {
+  color: var(--ok);
+  font-weight: 600;
+}
+
+/* A path a row names but can't use now (Settings › General › Settings folder, YAZ-3276 D5): one red line above the buttons. */
+.settings__error {
+  margin: 0 0 8px;
+  font-size: 13px;
+  color: var(--danger);
+}
+
+/* Beside its field on a label-left row (New item name starts with, YAZ-4202): no line gap under it. */
+.settings__error--inline {
+  margin: 0;
+}
+
+/* The name style's dropdown and, for "Custom…", its field beside it (YAZ-3607 D4): one line in the wide row. */
+.settings__style-pick {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* The custom time format's preview (YAZ-4163 demo): the draft at four times, above the tokens. */
+.settings__preview {
+  margin: 0 0 4px;
+  font-size: 13px;
+}
+
+/* The custom name style's tokens (YAZ-3607 D4), muted under its input like an error is red there. */
+.settings__tokens {
+  margin: 0 0 8px;
+  font-size: 12px;
+  color: var(--fg-muted);
+}
+
+/* ---------- text formatting (YAZ-3068; the lines are YAZ-3050 D6; TextFormattingControl.tsx) ---------- */
+
+/* The "Vault" dropdown (D15), above the lines, with the space of one line under it. */
+.text-formatting__vault {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.text-formatting__vault-label {
+  color: var(--fg);
+}
+
+/* Seven lines, Text and H1 to H6, on one grid: the name, the size, B and U, the dots, Reset. Each
+   line is a subgrid row, so its controls stand in the same columns as on the other six. */
+.heading-styles {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) repeat(4, auto);
+  gap: 6px 12px;
+}
+
+.heading-styles__line {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  align-items: center;
+}
+
+/* The name takes what the controls leave and never wraps. The padding keeps the 3px wash of a
+   highlighted name inside the clip of `overflow: hidden`. */
+.heading-styles__label {
+  min-width: 0;
+  padding: 4px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.heading-styles__name {
+  line-height: 1.3;
+  color: var(--fg);
+  border-radius: 4px;
+}
+
+.heading-styles__stepper {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.heading-styles__step,
+.heading-styles__switch {
+  width: 32px;
+  padding: 6px 0;
+  text-align: center;
+}
+
+.heading-styles__step:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+/* "48 px" is the widest value: a fixed width keeps "−" and "+" still while the number changes. */
+.heading-styles__size {
+  width: 52px;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  color: var(--fg);
+}
+
+.heading-styles__switch--bold {
+  font-weight: 700;
+}
+
+.heading-styles__switch--underline {
+  text-decoration: underline;
+}
+
+.heading-styles__dots {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* The colours are the `==highlight==` mark's (app.css `--mark-bg*`), set on each dot by the control.
+   The ring of the selected dot has a gap in the card's colour, so it reads in both themes. */
+.heading-styles__dot {
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+}
+
+.heading-styles__dot[aria-pressed='true'] {
+  box-shadow: 0 0 0 2px var(--bg-side), 0 0 0 4px var(--accent);
+}
+
+.heading-styles__dot:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+
+/* "None": the page colour with one diagonal line. */
+.heading-styles__dot--none {
+  background: linear-gradient(135deg, transparent calc(50% - 0.75px), var(--fg-muted) calc(50% - 0.75px) calc(50% + 0.75px), transparent calc(50% + 0.75px)), var(--bg);
+}
+
+/* The slot is there on every line, with or without its button, so the column never collapses. The
+   Text line has no B, U or dots (D14): its slot goes to the last column all the same. */
+.heading-styles__reset {
+  display: flex;
+  justify-content: flex-end;
+  width: 68px;
+  grid-column: -2;
+}
+
+/* The Line row (YAZ-3208 D10): "Line" and a preview of the vault's default line, drawn as the
+   page draws it (editor/line/line.css): a share of the text colour, its thickness, and the dotted or
+   dashed tiles (5 × and 2 × the thickness). A row of its own under the grid (YAZ-3213), so the
+   seven lines above keep their columns; a hairline sets it apart. */
+.line-defaults {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+}
+
+/* "Line" and its preview never shrink (YAZ-3221): the label takes its own width, and the controls
+   take the rest and wrap inside it — on a narrow dialog the row wraps and they go under the label. */
+.line-defaults__label {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 10px;
+  padding: 4px;
+}
+
+.line-defaults__controls {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+}
+
+/* The grid's Reset column is not here: the slot keeps its width and stands at the row's end. */
+.line-defaults .heading-styles__reset {
+  grid-column: auto;
+}
+
+.heading-styles__line-preview {
+  flex: none;
+  width: 96px;
+  height: var(--preview-thickness);
+  --preview-color: color-mix(in srgb, var(--fg) var(--preview-darkness), transparent);
+  background: var(--preview-color);
+}
+
+.heading-styles__line-preview--dashed {
+  background: linear-gradient(to right, var(--preview-color) 60%, transparent 60%) 0 0 / calc(5 * var(--preview-thickness)) 100% repeat-x;
+}
+
+.heading-styles__line-preview--dotted {
+  background: radial-gradient(circle closest-side, var(--preview-color) 92%, transparent 100%) 0 0 / calc(2 * var(--preview-thickness)) 100% repeat-x;
+}
+
+/* ---------- Settings › Hotkeys (GRO-2067; one row per key since YAZ-3397) ----------
+   Each key is its own bare row (hotkeysSection.tsx), so the card's hairline sits between keys; the rows are
+   tighter than a setting's. A key the user can change is a button; a built-in or macOS key is muted text (D8). */
+
+.setting[data-setting^='hotkey-'] {
+  padding: 6px 0;
+}
+
+.hotkeys__row {
+  display: flex;
+  align-items: baseline;
+  gap: 14px;
+}
+
+.hotkeys__keys {
+  flex: none;
+  min-width: 150px;
+  display: inline-flex;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+  color: var(--fg);
+}
+
+.hotkeys__row--fixed .hotkeys__keys {
+  color: var(--fg-muted);
+}
+
+.hotkeys__label {
+  margin: 0;
+  font-size: 14px;
+  color: var(--fg-muted);
+}
+
+.hotkeys__hint {
+  color: var(--fg-muted);
+}
+
+/* The changeable key (D6): a quiet pill that reads as the key, not as a form control. */
+.hotkeys__key {
+  padding: 2px 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+  background: var(--bg);
+  color: var(--fg);
+}
+
+.hotkeys__key:hover {
+  background: var(--accent-soft);
+}
+
+.hotkeys__key--none {
+  color: var(--fg-muted);
+}
+
+/* A key the user changed (D7): the accent, beside its Reset link. */
+.hotkeys__key--changed {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.hotkeys__key--recording {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.hotkeys__link {
+  padding: 0;
+  border: none;
+  background: none;
+  font-size: 13px;
+  color: var(--accent);
+  cursor: pointer;
+}
+
+.hotkeys__link:hover {
+  text-decoration: underline;
+}
+
+/* The lines under a recording row: the hint muted, a refused key in red (D6). */
+.hotkeys__line {
+  margin: 6px 0 0;
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--fg-muted);
+}
+
+.hotkeys__line--refused {
+  color: var(--danger);
+}
+
+/* The change pop-up (D6): the key now → the key it will have, big enough to read at a glance. */
+/* The change pop-up never grows past the window (YAZ-4941): its "Show all" list scrolls inside it. */
+.hotkeys__box .confirm {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100vh - 48px);
+  overflow: hidden;
+}
+.hotkeys__clash-list {
+  flex: 0 1 auto;
+  min-height: 0;
+  max-height: 40vh;
+  margin: 4px 0 8px;
+  padding: 6px 10px;
+  overflow-y: auto;
+  font-size: 12px;
+  line-height: 1.6;
+  list-style: none;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+/* One line per row (YAZ-4941): the keys stay whole, a long action cuts with "…" and shows in full on hover. */
+.hotkeys__clash-list li {
+  display: flex;
+  gap: 0.5em;
+  white-space: nowrap;
+}
+.hotkeys__clash-key {
+  flex: none;
+  min-width: 6.5em;
+  font-family: var(--font-mono, ui-monospace, monospace);
+  color: var(--fg-muted);
+}
+.hotkeys__clash-action {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.hotkeys__swap {
+  display: flex;
+  align-items: flex-end;
+  gap: 14px;
+  margin: 4px 0 14px;
+}
+
+.hotkeys__swap-side {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.hotkeys__swap-label {
+  font-size: 12px;
+  color: var(--fg-muted);
+}
+
+.hotkeys__cap {
+  padding: 4px 12px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  font-size: 17px;
+  font-variant-numeric: tabular-nums;
+  background: var(--bg);
+  color: var(--fg);
+}
+
+.hotkeys__cap--new {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.hotkeys__swap-arrow {
+  padding-bottom: 5px;
+  font-size: 17px;
+  color: var(--fg-muted);
+}
+
+/* What else the change does, in the pop-up (D6): "⌘⇧W is New Files window now. It will lose its key." */
+.confirm .hotkeys__line--ask {
+  margin: 0 0 10px;
+  color: var(--fg);
+}
+
+/* The Hotkeys page's search bar (D5): the text box, then "Press keys to search", above the page's groups; the answer wraps under them. */
+.hotkeys__search {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  margin-bottom: 18px;
+}
+
+.hotkeys__search .hotkeys__line {
+  flex-basis: 100%;
+  margin: 0;
+}
+
+.hotkeys__find {
+  flex: 1 1 220px;
+  margin-bottom: 0;
+}
+
+.hotkeys__line--answer {
+  color: var(--fg);
+}
+
+.hotkeys__reset-all {
+  display: flex;
+}
+
+.hotkeys__changes {
+  margin: 0 0 12px;
+  padding-left: 18px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--fg-muted);
+}
+
+/* ---------- Settings › Storage (YAZ-1801 D1, ported by YAZ-3039) ----------
+   A report page: one bar (the git history against GitHub's lines), a list of files near or over
+   GitHub's per-file limit, and one action. Muted type carries everything secondary. */
+
+/* A bare row (registry `bare`): the control is the whole row. */
+.setting--bare {
+  display: block;
+}
+
+.storage__meter {
+  --storage-bar-w: 240px;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.storage__track {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.storage__bar {
+  position: relative;
+  display: block;
+  width: var(--storage-bar-w);
+  height: 8px;
+  border-radius: 4px;
+  background: var(--bg-hover-row);
+  overflow: hidden;
+}
+
+.storage__fill {
+  display: block;
+  height: 100%;
+  border-radius: 4px;
+  background: var(--accent);
+}
+
+.storage__tick {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: var(--fg-muted);
+  opacity: 0.5;
+}
+
+.storage__marks {
+  position: relative;
+  display: block;
+  width: var(--storage-bar-w);
+  height: 12px;
+  font-size: 10px;
+  color: var(--fg-muted);
+}
+
+.storage__mark {
+  position: absolute;
+  top: 0;
+  transform: translateX(-50%);
+  white-space: nowrap;
+}
+
+.storage__fill--warn {
+  background: var(--warn);
+}
+
+.storage__fill--danger {
+  background: var(--danger);
+}
+
+.storage__of {
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.storage__muted {
+  margin: 0;
+  font-size: 13px;
+  color: var(--fg-muted);
+}
+
+.storage__muted--danger {
+  color: var(--danger);
+}
+
+.storage__files {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.storage__file {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto 9.5em;
+  align-items: center;
+  column-gap: 10px;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.storage__dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+
+.storage__file--danger .storage__dot {
+  background: var(--danger);
+}
+
+.storage__file--warn .storage__dot {
+  background: var(--warn);
+}
+
+.storage__file-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.storage__file-size {
+  text-align: right;
+}
+
+.storage__file-note {
+  color: var(--fg-muted);
+}
+
+.storage__file--danger .storage__file-note {
+  color: var(--danger);
+}
+
+.storage__action {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.storage__sentence {
+  margin: 0;
+  font-size: 14px;
+}
+
+/*
+ * Settings › Memory (YAZ-3737 D9; YAZ-3945): a table read like a spreadsheet. Fixed columns in shares of the page, so
+ * it never scrolls sideways; a cell too narrow for its text cuts it with "…". The bar is Storage's.
+ */
+.memory__wrap {
+  container: memory / inline-size;
+}
+
+.memory__table {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Wide enough for "Awake · sleeps in 120 min", 158 px (YAZ-4031, YAZ-4051). */
+.memory__col-state {
+  width: 12.25em;
+}
+
+/* "59 min ago" and the header with its ⓘ, in full (YAZ-4022, YAZ-4031); a date cuts with "…" and its hover gives it
+   whole. */
+.memory__col-time {
+  width: 7em;
+}
+
+.memory__col-memory {
+  width: 20%;
+}
+
+.memory__table th,
+.memory__table td {
+  padding: 4px 6px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: left;
+}
+
+/* The header row: muted, small, one line under it. It anchors the headers' ⓘ lines (YAZ-4023), so each is as wide as
+   the table at most and never leaves it. */
+.memory__table thead tr {
+  position: relative;
+}
+
+/* The header row: muted, small, one line under it. */
+.memory__table th {
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--border);
+  color: var(--fg-muted);
+  font-size: 11px;
+  font-weight: 500;
+}
+
+.memory__row--window {
+  cursor: pointer;
+}
+
+.memory__row--window:hover {
+  background: var(--bg-hover-row);
+}
+
+/* A row's name cell spans Tab to Changed. It does not clip, so its ⓘ line can show below it; the name cuts itself. */
+.memory__table .memory__head {
+  position: relative;
+  overflow: visible;
+}
+
+.memory__head-line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.memory__toggle {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: inherit;
+}
+
+.memory__arrow {
+  flex: none;
+  width: 1em;
+  color: var(--fg-muted);
+}
+
+.memory__name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* "Growing" (YAZ-3933): a small word in the app's orange, not a ▲ that reads as a dropdown. */
+.memory__grew {
+  flex: none;
+  font-size: 11px;
+  color: var(--warn);
+}
+
+/* The Memory cell: the bar, then the size. */
+.memory__memory {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.memory__bar {
+  flex: 1 1 auto;
+  width: auto;
+  min-width: 0;
+}
+
+.memory__size {
+  flex: none;
+  min-width: 5.5em;
+  text-align: right;
+}
+
+/* A narrower table (YAZ-4022, YAZ-4029): the bars go, so the RAM column holds just the size, in full ("1023.9 MB").
+   Under 520 px the Last seen and Changed columns go (D19, YAZ-4042), so Tab, State and RAM show in full down to a
+   316 px table (a 420 px window). Under that (a phone-wide window, or one where the Settings list still sits beside
+   the page) State takes a share, so the Tab column keeps a part of each name; a long state cuts with a hover. These
+   come after the base rules, so they win (YAZ-4030). */
+@container memory (max-width: 599px) {
+  .memory__col-memory {
+    width: 6.5em;
+  }
+
+  .memory__bar {
+    display: none;
+  }
+}
+
+@container memory (max-width: 519px) {
+  .memory__col-time {
+    width: 0;
+  }
+
+  .memory__table .memory__time {
+    padding: 0;
+    visibility: hidden;
+  }
+}
+
+@container memory (max-width: 315px) {
+  .memory__col-state {
+    width: 36%;
+  }
+}
+
+/* A window's tab rows (YAZ-3934, YAZ-3946), under its row: indented past the arrow, smaller; the sleeping ones dimmed. */
+.memory__tab td {
+  padding-top: 2px;
+  padding-bottom: 2px;
+  font-size: 12px;
+}
+
+.memory__table .memory__tab-name {
+  padding-left: calc(6px + 1em + 6px);
+}
+
+.memory__tab--asleep {
+  color: var(--fg-muted);
+}
+
+.memory__asleep {
+  display: inline-flex;
+  margin-left: 4px;
+  vertical-align: middle;
+}
+
+/* A row's ⓘ (YAZ-3932): its line shows under the name cell, from the table's left edge, so it never runs off the page. */
+.memory__info {
+  flex: none;
+}
+
+.memory__info-btn {
+  padding: 0 2px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--fg-muted);
+  font: inherit;
+  font-size: 13px;
+  line-height: 1;
+  cursor: default;
+}
+
+.memory__info-btn:hover,
+.memory__info-btn:focus-visible {
+  color: var(--fg);
+}
+
+.memory__tip {
+  position: absolute;
+  top: calc(100% + 2px);
+  left: 6px;
+  z-index: 5;
+  width: min(320px, calc(100% - 12px));
+  padding: 8px 10px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
+  color: var(--fg);
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.4;
+  white-space: normal;
+}
+
+/* A header (YAZ-4022): its text cuts with "…" in a narrow column; its ⓘ never does. */
+.memory__th {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.memory__th-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* The headers' ⓘ lines hang from the header row (YAZ-4023), not from their cell, so a narrow page never cuts them or
+   scrolls sideways. The State one (YAZ-3958) lists the states one per line, from the left; the Last seen, Changed and
+   RAM ones (YAZ-3988), near the right edge, open toward the left. */
+.memory__state-head .memory__tip {
+  width: min(340px, calc(100% - 12px));
+  white-space: pre-line;
+}
+
+.memory__info-head .memory__tip {
+  left: auto;
+  right: 6px;
+  width: min(260px, calc(100% - 12px));
+}
+
+.memory__tip[hidden] {
+  display: none;
+}
+
+/* Memory's five sleep times wrap in a narrow window (YAZ-4042), so the page never scrolls sideways. They leave 7em of
+   the row for the label, so they wrap only when they do not fit beside it. */
+.setting[data-setting='tabSleepAfter'] .setting__control {
+  max-width: calc(100% - 7em);
+}
+
+.setting[data-setting='tabSleepAfter'] .settings__options {
+  flex-wrap: wrap;
+}
+
+/*
+ * A narrow window (YAZ-3357 D14: a Files window is about 230 px of page): the nav and the page side
+ * by side leave the page no width. The nav stands above the page instead, shorter, and the sheet
+ * takes the window less a small margin. The nav leaves room on its right for the close button.
+ * Up to 680 px (D20, YAZ-4052): beside the nav, a 561 to 680 px window left the page under 300 px.
+ */
+@media (max-width: 680px) {
+  .settings-dialog {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+    width: calc(100vw - 16px);
+    height: calc(100vh - 16px);
+  }
+
+  .settings-nav {
+    max-height: 35vh;
+    padding-right: 44px;
+    border-right: none;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .settings-pane {
+    padding: 16px;
+  }
+}
+
+/* Settings › Sidebar › Icon rules (YAZ-3440 D9): one line per rule — its name pattern, File or Folder, its
+   icon (opens the sidebar's icon picker) and remove — then "Add rule". */
+.icon-rules {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.icon-rules__list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  width: 100%;
+}
+
+.icon-rules__rule {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.icon-rules__match {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.icon-rules__icon,
+.icon-rules__remove {
+  display: inline-grid;
+  place-items: center;
+  min-width: 30px;
+}
+
+.icon-rules__error {
+  margin: 0;
+  font-size: 12px;
+  color: var(--danger);
+}
+
+/* Settings › Hotkeys filters, the blocked tag and the step-aside switch (YAZ-3564 K3, K7, K9). */
+.hotkeys__filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  margin-top: 8px;
+}
+.hotkeys__chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.hotkeys__chip {
+  padding: 2px 10px;
+  border: 1px solid var(--settings-border, rgba(127, 127, 127, 0.3));
+  border-radius: 999px;
+  background: transparent;
+  color: var(--settings-muted, inherit);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.hotkeys__chip--on {
+  border-color: var(--accent, #4a7bd0);
+  color: var(--accent, #4a7bd0);
+}
+.hotkeys__toggles {
+  display: flex;
+  gap: 12px;
+  font-size: 12px;
+}
+.hotkeys__toggles label,
+
+/* Settings › Sidebar › Show in sidebar (YAZ-3556 D8): the folder or file ⌘D goes to, beside its "Change…". */
+.settings__place {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  margin-left: 8px;
+  font-size: 13px;
+}
+
+.settings__place-path {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--fg-muted);
+}
+
+/* Settings › Hotkeys by key (YAZ-3564): one card per key, one box per tab, as the mockup. Neutral: no colour per kind. */
+.hotkeys__card-head {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin: 0 0 8px;
+}
+.hotkeys__cap-key {
+  margin: 0;
+  padding: 1px 10px;
+  min-width: 44px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--bg-side);
+  font-size: 15px;
+  font-weight: 600;
+  text-align: center;
+}
+.settings-group__card.hotkeys__boxes {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: 8px;
+  padding: 8px;
+}
+.hotkeys__boxes > .setting {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 8px 10px;
+  background: var(--bg, #fff);
+  min-width: 0;
+}
+.hotkeys__box {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  height: 100%;
+}
+.hotkeys__box-tab {
+  color: var(--settings-muted, inherit);
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.hotkeys__box-action {
+  font-size: 13px;
+}
+.hotkeys__box .settings__select-wrap,
+.hotkeys__box .settings__select {
+  width: 100%;
+  font-size: 12px;
+}
+.hotkeys__box-foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: auto;
+  padding-top: 4px;
+}
+.hotkeys__box--fixed .hotkeys__keys {
+  color: var(--settings-muted, inherit);
+}
+.hotkeys__lost {
+  color: var(--settings-muted, inherit);
+}
+.hotkeys__card--flash {
+  animation: hotkeys-flash 1.2s ease-out;
+}
+@keyframes hotkeys-flash {
+  from {
+    box-shadow: 0 0 0 3px var(--accent, #4a7bd0);
+    border-radius: 10px;
+  }
+  to {
+    box-shadow: 0 0 0 0 transparent;
+  }
+}
+
+/* Settings › Editor › Selection toolbar (YAZ-3806 T7, redrawn as 4B): the strip's preview, then a row of squares per
+   group. The drop line works as the tab strip's (tabs.css): nothing moves while the drag goes on. It stands on its own
+   in the MIDDLE of the gap, longer than the squares, so it reads as "between" and not as a square's edge (Yaseen, in
+   the demo). A `::before` on the square or group after the slot, or before it for the end slot. */
+.toolbar-arrange {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.toolbar-arrange__preview {
+  align-self: flex-start;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px 6px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--bg);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.12);
+}
+
+.toolbar-arrange__preview-group {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.toolbar-arrange__preview-button {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 32px;
+  color: var(--fg);
+}
+
+.toolbar-arrange__divider {
+  width: 1px;
+  height: 20px;
+  margin: 0 4px;
+  background: var(--border);
+}
+
+.toolbar-arrange__svg,
+.toolbar-arrange__svg svg {
+  display: block;
+  width: 22px;
+  height: 22px;
+}
+
+.toolbar-arrange__glyph {
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.toolbar-arrange__groups {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.toolbar-arrange__group {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg);
+}
+
+.toolbar-arrange__handle {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 116px;
+  font-size: 12px;
+  color: var(--fg-muted);
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+
+.toolbar-arrange__handle:hover {
+  color: var(--fg);
+}
+
+.toolbar-arrange__squares {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.toolbar-arrange__square {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--bg);
+  color: var(--fg);
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+
+.toolbar-arrange__square:hover {
+  background: var(--bg-hover);
+}
+
+.toolbar-arrange__square--off {
+  border-style: dashed;
+  color: var(--fg-muted);
+}
+
+.toolbar-arrange__square--off > * {
+  opacity: 0.4;
+}
+
+/* The strike over a hidden square: the button is off the strip. */
+.toolbar-arrange__square--off::after {
+  content: '';
+  position: absolute;
+  left: 7px;
+  right: 7px;
+  top: 50%;
+  height: 1.5px;
+  background: var(--fg-muted);
+  transform: rotate(-35deg);
+}
+
+.toolbar-arrange__square[aria-disabled='true'] {
+  cursor: default;
+}
+
+.toolbar-arrange--dragging {
+  opacity: 0.5;
+  cursor: grabbing;
+}
+
+.toolbar-arrange--gap-left::before,
+.toolbar-arrange--gap-right::before,
+.toolbar-arrange--gap-above::before,
+.toolbar-arrange--gap-below::before {
+  content: '';
+  position: absolute;
+  border-radius: 2px;
+  background: var(--accent);
+  pointer-events: none;
+}
+
+/* The middle of the 10px gap: 6px out from the edge, 2px wide, 6px longer than the square at each end. */
+.toolbar-arrange--gap-left::before,
+.toolbar-arrange--gap-right::before {
+  top: -6px;
+  bottom: -6px;
+  width: 2px;
+}
+
+.toolbar-arrange--gap-left::before {
+  left: -7px;
+}
+
+.toolbar-arrange--gap-right::before {
+  right: -7px;
+}
+
+.toolbar-arrange--gap-above::before,
+.toolbar-arrange--gap-below::before {
+  left: -6px;
+  right: -6px;
+  height: 2px;
+}
+
+.toolbar-arrange--gap-above::before {
+  top: -7px;
+}
+
+.toolbar-arrange--gap-below::before {
+  bottom: -7px;
+}
+
+.toolbar-arrange__reset {
+  align-self: flex-start;
+}
+
+/* "Band colour" (the YAZ-3818 demo): the accent, the ten table colours and Custom…, as the cell toolbar's Fill. */
+/* Header row (YAZ-4774, `registry.tsx`): Color, Strength and Text, each its word then its control. */
+.settings__header-row {
+  display: grid;
+  /* YAZ-4794: the names share one column, and the controls' column may shrink below their width (they wrap, never
+     push the dialog sideways). */
+  grid-template-columns: max-content minmax(0, 1fr);
+  align-items: center;
+  gap: 6px 12px;
+  min-width: 0;
+  font-size: 12px;
+  color: var(--fg-muted);
+}
+
+.settings__header-row > * {
+  min-width: 0;
+}
+
+.settings__header-row-text {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+/* YAZ-4794: the segments a size smaller here, so Text colour (Muted, Full and eight swatches) and Align fit one line. */
+.settings__header-row .settings__options {
+  flex-wrap: wrap;
+}
+
+.settings__header-row .settings__option {
+  padding: 3px 8px;
+  font-size: 12px;
+}
+
+/* Reset: a quiet word at the end of the last row, not a button of its own row. */
+.settings__header-row-reset {
+  margin-left: auto;
+  padding: 2px 4px;
+  border: 0;
+  background: transparent;
+  color: var(--fg-muted);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.settings__header-row-reset:hover {
+  color: var(--fg);
+  text-decoration: underline;
+}
+
+/* The live preview (YAZ-4794): a sample page table header row and one row under it, the `table.css` variables painted
+   as a page table paints them. Fixed layout at the card's width, so it never widens the dialog. */
+.header-row-preview {
+  grid-column: 1 / -1;
+  width: 100%;
+  max-width: 440px;
+  margin-bottom: 4px;
+  table-layout: fixed;
+  border-collapse: collapse;
+  font-size: 12px;
+  color: var(--fg);
+}
+
+.header-row-preview :is(th, td) {
+  padding: 4px 8px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  border: 1px solid var(--border);
+}
+
+.header-row-preview th {
+  background: color-mix(in srgb, var(--table-header-hue, var(--fg)) calc(var(--table-header-strength, 6) * var(--table-header-scale, 1) * 1%), transparent);
+  font-weight: var(--table-header-weight, bold);
+  color: var(--table-header-ink, var(--table-header-auto-ink, color-mix(in srgb, var(--fg-muted) calc(var(--table-header-mute, 0) * 100%), var(--fg))));
+}
+.header-row-preview[data-table-header-color^='#']:not([data-table-header-strength='off']) th {
+  background: var(--table-header-hue);
+}
+
+/* Align: the columns' own (inline, Follow column) unless the row's is Left, Center or Right. */
+.header-row-preview[data-table-header-align]:not([data-table-header-align='follow']) th {
+  text-align: var(--table-header-align) !important;
+}
+
+.settings__band-colours {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+
+.settings__band-colour {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 24px;
+  height: 24px;
+  padding: 0 4px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--fg-muted);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.settings__band-colour:is([aria-checked='true'], .settings__band-colour--on) {
+  border-color: var(--accent);
+}
+
+.settings__band-swatch {
+  display: block;
+  width: 16px;
+  height: 16px;
+  border-radius: 4px;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--fg) 20%, transparent);
+}
+
+/* "Show in settings" (the YAZ-3818 demo): a search hit's heading and a small arrow after it open the group on its
+   page; quiet at rest, the text colour on hover and focus. The group then flashes as a revealed sidebar row does. */
+.settings-search__goto-text:hover {
+  cursor: pointer;
+}
+
+.settings-search__goto {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  margin-left: 4px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--fg-muted);
+  opacity: 0.6;
+  vertical-align: middle;
+  cursor: pointer;
+}
+
+.settings-search__goto:is(:hover, :focus-visible) {
+  opacity: 1;
+  color: var(--fg);
+  background: var(--bg-hover);
+}
+
+.settings-search__goto:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+/* "Show in settings" flash (the demo): a soft tint and a 1px outline in the reveal yellow over the card's own
+   background (an inset shadow, so the card keeps its colour after), the text keeps its colour, and it fades out over
+   1.5s. Not the sidebar row's solid flash: a group is big, and solid yellow buried its text. */
+.settings-group--revealed > .settings-group__card {
+  --settings-reveal-tint: 15%;
+  animation: settings-reveal 1.5s ease-out;
+}
+
+[data-theme='dark'] .settings-group--revealed > .settings-group__card {
+  --settings-reveal-tint: 18%;
+}
+
+@keyframes settings-reveal {
+  from {
+    box-shadow: inset 0 0 0 100vmax color-mix(in srgb, var(--reveal-bg) var(--settings-reveal-tint), transparent), 0 0 0 1px var(--reveal-bg);
+  }
+  to {
+    box-shadow: inset 0 0 0 100vmax transparent, 0 0 0 1px transparent;
+  }
+}
+
+/* Reduced motion: no fade; a short still highlight, gone when the flash ends (the class leaves after 3s). */
+@media (prefers-reduced-motion: reduce) {
+  .settings-group--revealed > .settings-group__card {
+    animation: none;
+    box-shadow: inset 0 0 0 100vmax color-mix(in srgb, var(--reveal-bg) var(--settings-reveal-tint), transparent), 0 0 0 1px var(--reveal-bg);
+  }
+}
+
+/* A typed percent between − and + (the YAZ-3818 demo, "Band strength"). */
+.settings__percent {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  font-size: 14px;
+  color: var(--fg);
+}
+
+.settings__percent > .settings__input--number {
+  width: 44px;
+  margin: 0;
+  padding: 3px 6px;
+  text-align: right;
+}
+
+/* YAZ-4615 D7: Settings › General › You — the picture, then the name and the handle. */
+.profile-control {
+  display: grid;
+  gap: 10px;
+  max-width: 420px;
+}
+
+.profile-control__picture {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.profile-control__picture-actions {
+  display: flex;
+  gap: 6px;
+}
+
+.profile-control__field {
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+}
+
+.profile-control__field span {
+  color: var(--fg-muted);
+}
+
+.profile-control__field input {
+  min-width: 0;
+  padding: 5px 8px;
+  font: inherit;
+  color: var(--fg);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+
+.profile-control__field input[aria-invalid='true'] {
+  border-color: var(--danger, #d14343);
+}
+
+.profile-control__error {
+  margin: 0;
+  font-size: 12px;
+  color: var(--danger, #d14343);
+}
+
+/* Settings › Link pills (YAZ-4924, `LinkPillsControl.tsx`): one row — the format box with its chips and the ready
+   formats, the vault rule, the preview (a "Preview" label and ONE sample pill; it wears the vault's look as a page
+   does, in the page's text size) and, under it, the toolbar of the part clicked. */
+.link-pills-row {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.link-pills-format {
+  width: 100%;
+  max-width: 520px;
+}
+
+/* The format box in the code font: a brace reads as a brace. */
+.link-pills-format .settings__input {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 13px;
+}
+
+/* The token chips: small, in the code font, as the tokens they put in. */
+.link-pills-chips {
+  flex-wrap: wrap;
+}
+.link-pills-chip {
+  padding: 3px 8px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12px;
+}
+
+.link-pills-preview {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  margin: 0;
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  font-size: 14px;
+  line-height: 1.6;
+  color: var(--fg);
+  cursor: default;
+}
+.link-pills-preview__samples {
+  display: inline-flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  min-width: 0;
+}
+/* The "Preview" label: small and muted, no part of the pill. */
+.link-pills-preview__label {
+  font-size: 12px;
+  color: var(--fg-muted);
+}
+.link-pills-preview__mark {
+  background: var(--mark-bg);
+  color: inherit;
+  padding: 0 2px;
+  border-radius: 3px;
+}
+.link-pills-preview__hover-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--bg);
+  color: var(--fg-muted);
+  font: inherit;
+  font-size: 12px;
+  line-height: 1.3;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.link-pills-preview__hover-toggle:hover {
+  color: var(--fg);
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
+}
+.link-pills-preview__hover-toggle--on {
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.link-pills-preview__hover-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0.45;
+}
+.link-pills-preview__hover-toggle--on .link-pills-preview__hover-dot {
+  opacity: 1;
+}
+/* A part of a pill is a click target: the hand says so. */
+.link-pills-preview .wikilink,
+.link-pills-preview .wikilink * {
+  cursor: pointer;
+}
+
+/* The style panel: the cell toolbar's look (`table.css` `.cell-toolbar`: Crepe's surface and shadow), a title line
+   ("Styling: the name", the part a quiet dropdown) and three rows, each with its short label on the left (round 3:
+   the unnamed strip read as four ways to style one thing). */
+.pill-toolbar {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 100%;
+  /* Wide enough for the Colour row on one line: Accent · Text · Muted and the ten swatches. */
+  max-width: 600px;
+  padding: 8px 10px 10px;
+  border-radius: 8px;
+  background: var(--crepe-color-surface, var(--bg));
+  box-shadow: var(--crepe-shadow-1, 0 2px 8px rgba(0, 0, 0, 0.12));
+}
+.pill-toolbar__head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 2px;
+}
+.pill-toolbar__title {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--fg);
+}
+/* The title's dropdown reads as the title's last words, not as a form control: no box, the title's weight, a chevron. */
+.pill-toolbar__title .settings__select {
+  padding: 2px 20px 2px 4px;
+  border-color: transparent;
+  background: transparent;
+  font-size: 13px;
+  font-weight: 600;
+}
+.pill-toolbar__title .settings__select:hover {
+  border-color: var(--border);
+}
+.pill-toolbar__title .settings__select-wrap::after {
+  right: 6px;
+}
+/* No wrap: the label keeps its controls beside it; a long group (the colours) wraps inside itself instead. */
+.pill-toolbar__row {
+  display: flex;
+  align-items: center;
+  gap: 4px 8px;
+}
+.pill-toolbar__label {
+  flex: 0 0 56px;
+  font-size: 12px;
+  color: var(--fg-muted);
+}
+.pill-toolbar__group {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+.pill-toolbar .pill-toolbar__item,
+.link-pills-hover .pill-toolbar__item,
+.web-links-control .pill-toolbar__item {
+  min-width: 32px;
+  padding: 5px 8px;
+  font-size: 13px;
+}
+/* The mark's Icon row (YAZ-4924 round 5): each button is the small icon itself, centred, a little bigger than the words. */
+.pill-toolbar .pill-toolbar__mark,
+.web-links-control .pill-toolbar__mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 15px;
+}
+.pill-toolbar__b {
+  font-weight: 700;
+}
+.pill-toolbar__i {
+  font-style: italic;
+}
+.pill-toolbar__u {
+  text-decoration: underline;
+}
+.pill-toolbar .pill-toolbar__close {
+  margin-left: auto;
+  color: var(--fg-muted);
+}
+
+/* Settings › Review › How cards come back (YAZ-5020): a quiet line that opens; small, muted text. */
+.review-how {
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--fg-muted);
+}
+.review-how > summary {
+  cursor: pointer;
+  color: var(--fg-muted);
+  width: max-content;
+}
+.review-how > summary:hover {
+  color: var(--fg);
+}
+.review-how ul {
+  margin: 6px 0 0;
+  padding-left: 18px;
+}
+.review-how li + li {
+  margin-top: 2px;
+}
+.review-how b {
+  font-weight: 600;
+  color: var(--fg);
+}
+.review-how p {
+  margin: 6px 0 0;
+}
+
+
+/* Settings › Cards › Friends (YAZ-5098): how to make a GitHub token, shown only while none is saved. */
+.settings__steps {
+  margin: 0 0 8px;
+  padding-left: 20px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--fg-muted);
+}
+
+/* ⌘F in the open section (YAZ-5968): the page's find bar at the pane's top, kept clear of the ✕. While open the dock is
+   a band of its own in the pane's flow (YAZ-5978): it pushes the section down, so no row starts under the bar, and it
+   sticks opaque to the pane's top as the pane scrolls, so a row goes under the band whole, as past the pane's edge.
+   The negative margins take the band over the pane's padding to its edges; its padding puts the bar where it was. */
+.find-bar-dock--settings.find-bar-dock--open {
+  position: sticky;
+  top: -24px;
+  z-index: 3;
+  display: flex;
+  justify-content: flex-end;
+  height: auto;
+  margin: -24px -28px 8px;
+  padding: 8px 48px 8px 28px;
+  background: var(--bg);
+}
+
+.find-bar-dock--settings.find-bar-dock--open .find-bar {
+  position: static;
+}
+
+/* A sub-heading in a long group (YAZ-5969, Q4 "Box per sub-group"): each sub-group is its own card, its label above
+   it in the text's colour, as macOS System Settings groups its rows. The shapes show the groups: no line, no colour. */
+.settings-subheading {
+  margin: 16px 0 6px 4px;
+  padding: 0;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--fg);
+}
+
+.settings-group__card + .settings-subheading {
+  margin-top: 18px;
+}
+
+/* Link pills' icon rows (YAZ-5972): "Pages and files" and "Cards" need a wider label than one word. */
+.pill-toolbar .pill-toolbar__label--wide {
+  flex-basis: 96px;
+}
+/* "Custom colour…" (YAZ-5972) at the end of a pill colour row: the words until a custom colour is picked, then its
+   swatch. Its colour box opens on a line of its own under the swatches, the width of the table's. */
+.pill-toolbar .pill-toolbar__custom,
+.link-pills-hover .pill-toolbar__custom,
+.web-links-control .pill-toolbar__custom {
+  white-space: nowrap;
+}
+
+/* Settings › Links & IDs › Web links (YAZ-6584, WebLinksControl.tsx) */
+.web-links-control {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+}
+.web-links-presets__row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.web-links-presets {
+  flex-wrap: wrap;
+}
+.web-links-preview {
+  width: 100%;
+  max-width: 600px;
+  background: var(--bg);
+}
+.web-links-preview__line {
+  color: var(--fg);
+}
+.web-links-preview__link {
+  cursor: pointer;
+}
+.web-links-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 100%;
+  max-width: 600px;
+}
+.web-links-section {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+}
+.web-links-section:first-child {
+  padding-top: 0;
+  border-top: 0;
+}
+.web-links-mark-row {
+  gap: 6px 10px;
+}
+.web-links-custom {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--fg-muted);
+}
+.web-links-custom-input {
+  width: 72px;
+  margin-top: 0;
+  padding: 4px 8px;
+  font-size: 13px;
+}
+/* Settings › Files & Links › Link pills › Hover (YAZ-5991 / D5): visible right under Preview so hovering the sample pills tests it immediately. */
+.link-pills-hover {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 100%;
+  max-width: 600px;
+  padding-top: 6px;
+  border-top: 1px solid var(--border);
+}
+.link-pills-hover__title {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--fg);
+}
+.pill-toolbar__custom-box {
+  flex: 0 0 100%;
+}
+.pill-toolbar__custom-box[hidden] {
+  display: none;
+}
+.pill-toolbar__custom-box .colour-box {
+  width: 190px;
+  margin: 4px 0 2px;
+}
+/* With the box open the row is tall: its label lines up with the row's first line of buttons (one button high, 28 px),
+   not the row's middle beside the box. */
+.pill-toolbar__row:has(.pill-toolbar__custom-box:not([hidden])) {
+  align-items: flex-start;
+}
+.pill-toolbar__row:has(.pill-toolbar__custom-box:not([hidden])) > .pill-toolbar__label {
+  display: flex;
+  align-items: center;
+  min-height: 28px;
+}
+
+/* YAZ-6190: Settings › Sync unified GitHub account, AutoSync handoff, and repo picker */
+.sync-account,
+.sync-vault {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.sync-account__token {
+  margin-top: 4px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+}
+
+.sync-vault__note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: var(--bg-side);
+  border: 1px solid var(--border);
+  font-size: 12px;
+  color: var(--ink-muted);
+}
+
+.sync-vault__connect,
+.sync-vault__repos {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+/* YAZ-6225: 5-step Cards onboarding walkthrough */
+.cards-wizard {
+  width: min(540px, calc(100vw - 24px));
+  max-height: calc(100vh - 40px);
+  overflow-y: auto;
+  padding: 18px 20px;
+  background: var(--bg);
+  color: var(--fg);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.24);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.cards-wizard__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.cards-wizard__kicker {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--fg-muted);
+}
+
+.cards-wizard__close {
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  border: none;
+  background: transparent;
+  color: var(--fg-muted);
+  font-size: 16px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.cards-wizard__close:hover {
+  background: var(--accent-soft);
+  color: var(--fg);
+}
+
+.cards-wizard__close:focus-visible,
+.cards-wizard__pill:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.cards-wizard__stepper {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.cards-wizard__pill {
+  padding: 5px 6px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--bg-side);
+  color: var(--fg-muted);
+  font-size: 11px;
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+
+span.cards-wizard__pill {
+  cursor: default;
+}
+
+.cards-wizard__pill--active {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: #fff;
+  font-weight: 600;
+}
+
+.cards-wizard__pill--done {
+  color: var(--fg);
+}
+
+.cards-wizard__body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.cards-wizard__title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.cards-wizard__desc {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--fg-muted);
+}
+
+.cards-wizard__status {
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--bg-side);
+  font-size: 12px;
+  color: var(--fg);
+}
+
+.cards-wizard__repos {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--bg-side);
+}
+
+.cards-wizard__subhead {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.cards-wizard__repo-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  max-height: 180px;
+  overflow-y: auto;
+}
+
+.cards-wizard__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--bg-side);
+}
+
+.cards-wizard__row-label {
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.cards-wizard__row-hint {
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--fg-muted);
+}
+
+.cards-wizard__list {
+  margin: 0;
+  padding: 10px 12px 10px 26px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--bg-side);
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: var(--fg-muted);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.cards-wizard__course {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--bg-side);
+}
+
+.cards-wizard__actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  padding-top: 4px;
+}
+
+.cards-wizard__footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 4px;
+}
+
+.cards-wizard__footer-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.cards-wizard__link-btn {
+  text-decoration: none;
+  color: inherit;
+  display: inline-flex;
+  align-items: center;
+}
+
+.cards-wizard__btn--primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+  font-weight: 500;
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+}
+
+.cards-wizard__btn--primary:hover {
+  filter: brightness(1.06);
+  background: var(--accent);
+}
+
+
+/* ---------- Vault app launcher (YAZ-5967, YAZ-6375) ---------- */
+
+.vault-launcher {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.vault-launcher__target-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--fg);
+}
+
+.vault-launcher__empty,
+.vault-launcher__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.vault-launcher__card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg);
+}
+
+.vault-launcher__badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.5;
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.vault-launcher__summary {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.vault-launcher__icon {
+  flex: none;
+  border-radius: 11px;
+  object-fit: cover;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.16);
+}
+
+.vault-launcher__meta {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.vault-launcher__name-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.vault-launcher__name {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--fg);
+}
+
+.vault-launcher__target {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.vault-launcher__path {
+  font-size: 12px;
+  color: var(--fg-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.vault-launcher__missing {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg);
+}
+
+.vault-launcher__missing-text {
+  margin: 0;
+  font-size: 13px;
+  color: var(--fg);
+}
+
+.vault-launcher__error {
+  margin: 0;
+  font-size: 13px;
+  color: var(--danger);
+}
+
+/* ---------- All launchers manager (YAZ-6448 Decision 6) ---------- */
+
+.all-launchers {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.all-launchers__empty {
+  margin: 0;
+  font-size: 13px;
+  color: var(--fg-muted);
+}
+
+.all-launchers__list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.all-launchers__item {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg);
+}
+
+.all-launchers__item--orphan {
+  border-color: color-mix(in srgb, var(--warn) 45%, var(--border));
+}
+
+.all-launchers__item--missing {
+  border-style: dashed;
+}
+
+.all-launchers__summary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.all-launchers__icon {
+  flex: none;
+  border-radius: 9px;
+  object-fit: cover;
+  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.16);
+}
+
+.all-launchers__icon-fallback {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: var(--bg-side);
+  color: var(--fg-muted);
+}
+
+.all-launchers__icon-fallback--orphan {
+  border-color: color-mix(in srgb, var(--warn) 45%, var(--border));
+  background: color-mix(in srgb, var(--warn) 12%, var(--bg));
+  color: var(--warn);
+}
+
+.all-launchers__meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+
+.all-launchers__name-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.all-launchers__name {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--fg);
+}
+
+.all-launchers__badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.5;
+}
+
+.all-launchers__badge--vault {
+  background: var(--bg-side);
+  color: var(--fg-muted);
+  border: 1px solid var(--border);
+}
+
+.all-launchers__badge--workspace {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.all-launchers__badge--orphan {
+  background: color-mix(in srgb, var(--warn) 16%, transparent);
+  color: var(--warn);
+}
+
+.all-launchers__badge--target {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.all-launchers__missing-note {
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--warn);
+}
+
+.all-launchers__path,
+.all-launchers__target {
+  font-size: 12px;
+  color: var(--fg-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.all-launchers__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.all-launchers__error {
+  margin: 0;
+  font-size: 13px;
+  color: var(--danger);
+}
+
+/* Modal overlay above SettingsDialog (z-index 70) */
+.vault-launcher-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.42);
+}
+
+.vault-launcher-modal {
+  display: flex;
+  flex-direction: column;
+  width: min(640px, calc(100vw - 40px));
+  max-height: min(620px, calc(100vh - 48px));
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.28);
+  overflow: hidden;
+}
+
+.vault-launcher-modal__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 18px;
+  border-bottom: 1px solid var(--border);
+}
+
+.vault-launcher-modal__title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--fg);
+}
+
+.vault-launcher-modal__close {
+  padding: 4px 8px;
+  border-radius: 6px;
+  font-size: 14px;
+  color: var(--fg-muted);
+}
+
+.vault-launcher-modal__close:hover {
+  color: var(--fg);
+  background: var(--bg-hover);
+}
+
+.vault-launcher-modal__body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 196px;
+  gap: 18px;
+  padding: 16px 18px;
+  overflow-y: auto;
+}
+
+@media (max-width: 600px) {
+  .vault-launcher-modal__body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.vault-launcher-modal__fields {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+
+.vault-launcher-modal__field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.vault-launcher-modal__label {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--fg);
+}
+
+.vault-launcher-modal__name-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.vault-launcher-modal__name-row .settings__input {
+  flex: 1;
+  min-width: 0;
+}
+
+.vault-launcher-modal__suffix {
+  font-size: 13px;
+  color: var(--fg-muted);
+  flex: none;
+}
+
+.vault-launcher-modal__tabs {
+  display: inline-flex;
+  gap: 4px;
+  padding: 3px;
+  border-radius: 8px;
+  background: var(--bg-side);
+  border: 1px solid var(--border);
+  align-self: flex-start;
+}
+
+.vault-launcher-modal__tab {
+  padding: 5px 14px;
+  border-radius: 6px;
+  border: 1px solid transparent;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--fg-muted);
+}
+
+.vault-launcher-modal__tab:hover {
+  color: var(--fg);
+}
+
+.vault-launcher-modal__tab--active {
+  background: var(--bg);
+  border-color: var(--border);
+  color: var(--fg);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.1);
+}
+
+.vault-launcher-modal__panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.vault-launcher-modal__swatches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.vault-launcher-modal__swatch {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: 2px solid transparent;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--fg) 18%, transparent);
+}
+
+.vault-launcher-modal__swatch--on {
+  border-color: var(--fg);
+  transform: scale(1.1);
+}
+
+.vault-launcher-modal__symbol-box {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.vault-launcher-modal__emoji-grid {
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.vault-launcher-modal__emoji-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 32px;
+  border-radius: 6px;
+  font-size: 18px;
+  border: 1px solid transparent;
+}
+
+.vault-launcher-modal__emoji-btn:hover {
+  background: var(--bg-hover);
+}
+
+.vault-launcher-modal__emoji-btn--on {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+}
+
+.vault-launcher-modal__letters-input {
+  width: 84px;
+  text-align: center;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+
+.vault-launcher-modal__icon-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(34px, 1fr));
+  gap: 4px;
+  max-height: 156px;
+  overflow-y: auto;
+  padding: 6px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg-side);
+}
+
+.vault-launcher-modal__icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 6px;
+  border: 1px solid transparent;
+}
+
+.vault-launcher-modal__icon-btn:hover {
+  background: var(--bg-hover);
+}
+
+.vault-launcher-modal__icon-btn--on {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+}
+
+.vault-launcher-modal__upload {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 14px;
+  border: 1px dashed var(--border);
+  border-radius: 8px;
+  background: var(--bg-side);
+}
+
+.vault-launcher-modal__hint {
+  font-size: 12px;
+  color: var(--fg-muted);
+}
+
+.vault-launcher-modal__error {
+  margin: 0;
+  font-size: 13px;
+  color: var(--danger);
+}
+
+.vault-launcher-modal__error-banner {
+  margin: 0 18px 12px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--danger) 12%, transparent);
+  border: 1px solid color-mix(in srgb, var(--danger) 35%, transparent);
+  color: var(--danger);
+  font-size: 13px;
+}
+
+.vault-launcher-modal__preview {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px;
+  border-radius: 10px;
+  background: var(--bg-side);
+  border: 1px solid var(--border);
+  align-self: start;
+}
+
+.vault-launcher-modal__preview-label {
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--fg-muted);
+}
+
+.vault-launcher-modal__dock-preview {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 6px;
+}
+
+.vault-launcher-modal__dock-name {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--fg);
+  text-align: center;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.vault-launcher-modal__alfred-preview {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px;
+  border-radius: 8px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  min-width: 0;
+}
+
+.vault-launcher-modal__alfred-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.vault-launcher-modal__alfred-name {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--fg);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.vault-launcher-modal__alfred-sub {
+  font-size: 11px;
+  color: var(--fg-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.vault-launcher-preview-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  color: #ffffff;
+  font-weight: 700;
+  line-height: 1;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.2), inset 0 1px 0 rgba(255, 255, 255, 0.25);
+  user-select: none;
+}
+
+.vault-launcher-preview-material {
+  display: inline-block;
+  background-color: #ffffff;
+  -webkit-mask-size: contain;
+  mask-size: contain;
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+  -webkit-mask-position: center;
+  mask-position: center;
+}
+
+.vault-launcher-preview-img {
+  flex: none;
+  object-fit: cover;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.2);
+}
+
+.vault-launcher-preview-empty {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  background: var(--bg);
+  border: 1px dashed var(--border);
+  color: var(--fg-muted);
+  font-size: 20px;
+  font-weight: 600;
+}
+
+.vault-launcher-modal__foot {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 12px 18px;
+  border-top: 1px solid var(--border);
+}
+
+/* ---------- Inline code style (YAZ-6452, InlineCodeStyleControl.tsx) ---------- */
+
+.inline-code-control {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.inline-code-control__presets-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.inline-code-control__presets {
+  flex-wrap: wrap;
+}
+
+.inline-code-control__custom {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg);
+}
+
+.inline-code-control__field {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+}
+
+.inline-code-control__label {
+  font-size: 13px;
+  color: var(--fg);
+  min-width: 108px;
+}
+
+.inline-code-control__choices {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.inline-code-control__picker {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.inline-code-control__hex {
+  font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace);
+  font-size: 12px;
+  color: var(--fg-muted);
+}
+
+.inline-code-preview {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.inline-code-preview__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.inline-code-preview__label {
+  font-size: 12px;
+  color: var(--fg-muted);
+}
+
+.inline-code-preview__theme-btn {
+  padding: 3px 9px;
+  font-size: 12px;
+}
+
+.inline-code-preview__surface {
+  padding: 12px 16px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg);
+  color: var(--fg);
+}
+
+.inline-code-preview__surface[data-theme='light'] {
+  --bg: #ffffff;
+  --fg: #1f1f1f;
+  --fg-muted: #7a7a7a;
+  --border: #e4e4e7;
+}
+
+.inline-code-preview__surface[data-theme='light'] .milkdown {
+  --crepe-color-on-background: #000000;
+  --crepe-color-inline-code: #ba1a1a;
+  --crepe-color-inline-area: #cacaca;
+}
+
+.inline-code-preview__surface[data-theme='dark'] {
+  --bg: #1e1e1e;
+  --fg: #dadada;
+  --fg-muted: #8f8f8f;
+  --border: #3a3a3a;
+}
+
+.inline-code-preview__surface[data-theme='dark'] .milkdown {
+  --crepe-color-on-background: #e6e6e6;
+  --crepe-color-inline-code: #ff6666;
+  --crepe-color-inline-area: #2b2b2b;
+}
+
+.inline-code-preview__page {
+  max-width: none;
+  padding: 0;
+}
+
+.inline-code-preview__page .milkdown .ProseMirror {
+  padding: 0;
+  color: var(--fg);
+}
+
+.inline-code-preview__page .milkdown .ProseMirror p {
+  margin: 0;
+  padding: 0;
+  font-size: 14px;
+  line-height: 1.55;
+}
+
+.inline-code-preview__page .milkdown .ProseMirror code {
+  font-family: var(--crepe-font-code, ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace);
+  border-radius: 4px;
+  font-size: 87.5%;
+  display: inline-block;
+  line-height: 1.4286;
+}
+
+/* ---------- Menu icons (YAZ-6571, MenuIconsControl.tsx) ---------- */
+
+.menu-icons-control {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.menu-icons-control__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.menu-icons-control__disclosure {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 9px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--fg-muted);
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.menu-icons-control__disclosure:hover {
+  color: var(--fg);
+  background: var(--bg-hover);
+}
+
+.menu-icons-control__disclosure:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.menu-icons-control__chevron {
+  flex: none;
+  transition: transform 120ms ease;
+}
+
+.menu-icons-control__disclosure[aria-expanded='true'] .menu-icons-control__chevron {
+  transform: rotate(180deg);
+}
+
+.menu-icons-control__panel {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 210px;
+  gap: 14px;
+  align-items: start;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg);
+}
+
+.menu-icons-control__picker {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  min-width: 0;
+}
+
+.menu-icons-control__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 30px;
+}
+
+.menu-icons-control__row-label {
+  font-size: 13px;
+  color: var(--fg);
+  white-space: nowrap;
+}
+
+.menu-icons-control__tiles {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.menu-icons-control__tile {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 28px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg-side);
+  color: var(--fg-muted);
+  cursor: pointer;
+}
+
+.menu-icons-control__tile:hover {
+  background: var(--bg-hover);
+  color: var(--fg);
+}
+
+.menu-icons-control__tile:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.menu-icons-control__tile--off {
+  width: auto;
+  padding: 0 8px;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.menu-icons-control__tile--active {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.menu-icons-control__tile--active:hover {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.menu-icons-control__footer {
+  display: flex;
+  justify-content: flex-start;
+  padding-top: 4px;
+}
+
+.menu-icons-control__reset {
+  padding: 4px 10px;
+  font-size: 12.5px;
+}
+
+.menu-icons-preview {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.menu-icons-preview__label {
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--fg-muted);
+}
+
+.menu-icons-preview__menu {
+  display: flex;
+  flex-direction: column;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.1);
+  font-size: 13px;
+  line-height: 1.3;
+  color: var(--fg);
+  user-select: none;
+}
+
+[data-theme='dark'] .menu-icons-preview__menu {
+  background: var(--bg-side);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35);
+}
+
+.menu-icons-preview__item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 9px;
+  border-radius: 5px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.menu-icons-preview__slot {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 15px;
+  height: 15px;
+  flex: none;
+  color: var(--fg);
+  opacity: 0.75;
+}
+
+.menu-icons-preview__text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.menu-icons-preview__divider {
+  height: 1px;
+  margin: 3px 4px;
+  background: var(--border);
+}
+
+@media (max-width: 780px) {
+  .menu-icons-control__panel {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* ---------- sidebar tab row, row dates & scope warning/jump (YAZ-6593) ---------- */
+
+.sidebar-tabs-control {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-width: 380px;
+}
+
+.sidebar-tabs-control__scope {
+  font-size: 12.5px;
+  color: var(--fg-muted);
+}
+
+.sidebar-tabs-control__scope strong {
+  color: var(--fg);
+  font-weight: 600;
+}
+
+.sidebar-tabs-editor--settings {
+  padding: 6px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg);
+  font-size: 13.5px;
+}
+
+.sidebar-tabs-editor--settings .tab-row-panel__row,
+.sidebar-tabs-editor--settings .tab-row-panel__button-row {
+  padding: 5px 8px;
+}
+
+.sidebar-tabs-editor--settings .tab-row-panel__moves {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  margin-left: auto;
+}
+
+.sidebar-tabs-editor--settings .tab-row-panel__note + .tab-row-panel__moves {
+  margin-left: 6px;
+}
+
+.sidebar-tabs-editor--settings .tab-row-panel__move {
+  display: inline-grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--bg);
+  color: var(--fg-muted);
+  font-size: 12px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.sidebar-tabs-editor--settings .tab-row-panel__move:hover:not(:disabled) {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.sidebar-tabs-editor--settings .tab-row-panel__move:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.sidebar-tabs-control__footer {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.sidebar-tabs-redirect {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg);
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--fg-muted);
+}
+
+.setting__scope-warn {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 4px 0 0;
+  font-size: 12.5px;
+  line-height: 1.35;
+  color: var(--fg-muted);
+}
+
+.setting__scope-jump {
+  padding: 3px 9px;
+  border: 1px solid var(--accent);
+  border-radius: 5px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.4;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.setting__scope-jump:hover {
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+}
+
+/* ---------- Vault App Start View controls (YAZ-6682) ---------- */
+
+.vault-launcher-modal__start-view {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--bg-side);
+  border: 1px solid var(--border);
+}
+
+.vault-launcher-modal__start-row {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.vault-launcher-modal__start-row--inline {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.vault-launcher-modal__sublabel {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--fg-muted);
+}
+
+.vault-launcher-modal__select-wrap {
+  width: 100%;
+}
+
+.vault-launcher-modal__select-wrap .settings__select {
+  width: 100%;
+  min-width: 0;
+}

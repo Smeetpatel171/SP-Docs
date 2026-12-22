@@ -1,0 +1,134 @@
+import { createReadStream } from 'node:fs'
+import { stat } from 'node:fs/promises'
+import path from 'node:path'
+import { Readable } from 'node:stream'
+import { pathToFileURL } from 'node:url'
+import { AUDIO_EXTENSIONS, IMAGE_EXTENSIONS } from '@shared/types'
+import { parseVaultUrl, type VaultUrl } from '@shared/vaultUrl'
+import { mimeFor, resolveAsset } from './fs/assets'
+
+/**
+ * `app://vault/…` — vault images served straight to `<img src>` (YAZ-1658, the first build unit
+ * of images-as-first-class-citizens YAZ-1656, D1). WHY a URL and not `readAsset`: the base64 hop
+ * exists for cards and drawing scenes, where the renderer needs the BYTES; an image tag needs
+ * only a source, and a URL lets Chromium decode, cache and lazy-load it like any other image
+ * with nothing crossing IPC. It rides the EXISTING `app://` scheme (registered privileged in
+ * `index.ts`) under a second host, so no new scheme, no new CSP entry and no new privilege —
+ * `yaseen` stays the renderer bundle, `vault` is this.
+ *
+ * The grammar the renderer builds (via `shared/vaultUrl.ts`, `encodeURIComponent`-encoded query values):
+ *
+ *     app://vault/?root=<root>&ref=<ref>[&from=<page dir>]
+ *
+ * `<root>` is the ABSOLUTE vault root; `<ref>` is the image link as written in the markdown
+ * (query-encoded so parent-relative `../` segments survive WHATWG URL parsing without collapsing
+ * into the vault root, YAZ-6780); `from` is the linking page's ROOT-RELATIVE directory (`''` at
+ * the root) so a page's own `./pic.png` or `../assets/pic.png` beats a same-named file elsewhere.
+ * Resolution is `resolveAsset`'s Obsidian order (page-relative → root-relative → shortest-path
+ * basename), restricted to `IMAGE_EXTENSIONS`; a drawing, a text file, an escape or a miss is a
+ * plain 404 with no file read — the `<img>` shows nothing, exactly as for a dead `http` source.
+ *
+ * THE VAULT EDGE. The root is the renderer's claim, as it is for `readAsset(root, ref)` — the
+ * "no jail" posture `docs/CONTRACTS.md` documents — so the guard is that a REF can never reach
+ * outside the root it was given: `resolveAsset` refuses both path steps when they land outside
+ * `root`, and its basename walk cannot leave the tree. `parseVaultUrl` decodes query values with
+ * raw `decodeURIComponent` (preserving literal `+` and rejecting malformed UTF-8 or `\0`), and
+ * `resolveAsset` enforces vault containment on the resolved canonical path.
+ *
+ * CASE. macOS's default APFS is case-insensitive, so a ref `x.png` for a file `X.PNG` lands on
+ * the path step and the served path carries the ref's spelling; on a case-sensitive volume the
+ * path step misses and the basename walk — always case-insensitive — answers with the on-disk
+ * spelling. Same bytes, same `Content-Type` either way: the mime comes from the ref's
+ * LOWERCASED extension, never from the file's.
+ *
+ * `Cache-Control: no-cache` so a file replaced on disk under the same name re-fetches on the
+ * next paint rather than serving the stale cache entry — a pasted screenshot is never
+ * overwritten (`create`), but a user swapping a file in Finder is.
+ *
+ * SOUND (YAZ-5014): `AUDIO_EXTENSIONS` (mp3, m4a, wav, ogg) ride the same grammar, resolver and vault edge, for a
+ * card's one-line player. An `<audio>` seeks with a `Range: bytes=a-b` request, so a sound file answers
+ * `Accept-Ranges: bytes` and a range with a 206 and its `Content-Range` (read from the file here, not by the fetch);
+ * a range past the end is a 416. The scheme's `stream` privilege (`appScheme.ts`) lets the player stream it.
+ *
+ * Pure Node: the file fetch and the Finder reveal are parameters, so this whole module tests
+ * without Electron; `index.ts` passes `net.fetch` and `revealItem`.
+ */
+
+export { parseVaultUrl, type VaultUrl }
+
+export interface VaultImage {
+  /** Absolute path of the file that resolved, under the URL's root. */
+  path: string
+  /** From the ref's lowercased extension, via the asset pipe's one MIME table. */
+  mime: string
+}
+
+/** What the protocol serves: images, and sound for a card's player (YAZ-5014). */
+const SERVED: readonly string[] = [...IMAGE_EXTENSIONS, ...AUDIO_EXTENSIONS]
+
+/** A well-formed vault URL naming an existing image or sound under its root; null for anything else. */
+export async function resolveVaultUrl(url: string): Promise<VaultImage | null> {
+  const target = parseVaultUrl(url)
+  if (target === null) return null
+  const ext = path.extname(target.ref).slice(1).toLowerCase()
+  const mime = mimeFor(ext)
+  if (mime === undefined || !SERVED.includes(ext)) return null
+  const file = await resolveAsset(target.root, target.ref, target.from)
+  return file === null ? null : { path: file, mime }
+}
+
+/**
+ * The `protocol.handle('app')` branch for host `vault`. `fetchFile` is `net.fetch` in the app;
+ * its response is re-wrapped because a fetch `Response`'s headers are immutable and these must
+ * be OURS — the asset pipe's mime and the `no-cache` the replaced-file case needs. A file that
+ * vanishes between the resolve and the fetch rejects out of the handler, which Chromium reports
+ * to the `<img>` as a failed load: the same broken image a 404 gives, for a race not worth a
+ * second stat.
+ */
+export async function serveVaultImage(req: Request, fetchFile: (fileUrl: string) => Promise<Response>): Promise<Response> {
+  const image = await resolveVaultUrl(req.url)
+  if (image === null) return new Response(null, { status: 404 })
+  if (image.mime.startsWith('audio/')) return serveVaultAudio(req, image)
+  const upstream = await fetchFile(pathToFileURL(image.path).toString())
+  return new Response(upstream.body, { status: 200, headers: { 'Content-Type': image.mime, 'Cache-Control': 'no-cache' } })
+}
+
+/** `bytes=a-b`, `bytes=a-` or `bytes=-n` over a file of `size` bytes: the inclusive range, 'bad' past the end, null without one. */
+export function parseRange(header: string | null, size: number): { start: number; end: number } | 'bad' | null {
+  if (header === null) return null
+  const m = /^bytes=(\d*)-(\d*)$/.exec(header.trim())
+  if (m === null || (m[1] === '' && m[2] === '')) return null
+  if (m[1] === '') {
+    const n = Number(m[2])
+    return n === 0 || size === 0 ? 'bad' : { start: Math.max(0, size - n), end: size - 1 }
+  }
+  const start = Number(m[1])
+  const end = m[2] === '' ? size - 1 : Math.min(Number(m[2]), size - 1)
+  return start >= size || end < start ? 'bad' : { start, end }
+}
+
+/** A sound file (YAZ-5014): the whole file, or the asked range as a 206, read straight from disk. */
+async function serveVaultAudio(req: Request, file: VaultImage): Promise<Response> {
+  const { size } = await stat(file.path)
+  const headers: Record<string, string> = { 'Content-Type': file.mime, 'Cache-Control': 'no-cache', 'Accept-Ranges': 'bytes' }
+  const range = parseRange(req.headers.get('Range'), size)
+  if (range === 'bad') return new Response(null, { status: 416, headers: { ...headers, 'Content-Range': `bytes */${size}` } })
+  const { start, end } = range ?? { start: 0, end: size - 1 }
+  const body = size === 0 ? null : (Readable.toWeb(createReadStream(file.path, { start, end })) as ReadableStream<Uint8Array>)
+  headers['Content-Length'] = String(size === 0 ? 0 : end - start + 1)
+  if (range === null) return new Response(body, { status: 200, headers })
+  return new Response(body, { status: 206, headers: { ...headers, 'Content-Range': `bytes ${start}-${end}/${size}` } })
+}
+
+/**
+ * The context menu's Reveal in Finder for an image (YAZ-1666): the `<img src>` as loaded goes
+ * through the SAME resolver the protocol serves from, so the file Finder shows is the file the
+ * page drew. Only an `app://vault` source names a vault file; an `http`, `data:` or bundle URL
+ * resolves to null and the click does nothing — there is no file to reveal. The row still shows
+ * for those (a card cover from the web is an `<img>` too): Chromium's `mediaType` says what the
+ * element is, not where its bytes came from, and a no-op is more honest than a notice.
+ */
+export async function revealVaultImage(srcURL: string, reveal: (file: string) => Promise<unknown>): Promise<void> {
+  const image = await resolveVaultUrl(srcURL)
+  if (image !== null) await reveal(image.path)
+}

@@ -1,0 +1,565 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { CrepeFeature, type Crepe } from '@milkdown/crepe'
+import { editorViewCtx } from '@milkdown/kit/core'
+import { undo } from '@milkdown/kit/prose/history'
+import { Slice } from '@milkdown/kit/prose/model'
+import { AllSelection, TextSelection } from '@milkdown/kit/prose/state'
+import type { EditorView } from '@milkdown/kit/prose/view'
+import type { ClipboardPasteRequest } from '@shared/types'
+import { createCrepe, getMarkdownForSave } from './createCrepe'
+import type { ImageOptions } from './image/imageOptions'
+
+// Image bytes on the clipboard reach the vault through `writeAsset` (YAZ-1656); the rest of this file never touches `api`.
+vi.mock('../api', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../api')>()),
+  api: { writeAsset: vi.fn() },
+}))
+import { api } from '../api'
+const writeAsset = vi.mocked(api.writeAsset)
+
+const mounted: Array<{ crepe: Crepe; root: HTMLElement }> = []
+const listeners = new Set<(request: ClipboardPasteRequest) => boolean>()
+let originalApi: typeof window.smeetDocs
+beforeEach(() => {
+  originalApi = window.smeetDocs
+  window.smeetDocs = { ...originalApi, menu: { ...originalApi?.menu, onPasteAs: (listener) => {
+    listeners.add(listener)
+    return () => { listeners.delete(listener) }
+  } } }
+})
+afterEach(async () => {
+  for (const { crepe, root } of mounted.splice(0)) { await crepe.destroy(); root.remove() }
+  window.smeetDocs = originalApi
+  listeners.clear()
+})
+async function mount(markdown = '', nativeCode = false, image?: ImageOptions) {
+  const root = document.createElement('div')
+  document.body.append(root)
+  const crepe = createCrepe({ root, defaultValue: markdown, image, ...(nativeCode ? { features: { [CrepeFeature.CodeMirror]: false } } : {}) })
+  await crepe.create()
+  mounted.push({ crepe, root })
+  const view = crepe.editor.ctx.get(editorViewCtx)
+  view.dispatch(view.state.tr)
+  view.focus()
+  return { crepe, view }
+}
+function pasteAs(mode: ClipboardPasteRequest['mode'], text: string) {
+  return [...listeners].some(listener => listener({ mode, text }))
+}
+function pasteHtml(view: EditorView, html: string, text = 'First.\n\nSecond.') {
+  return view.pasteHTML(html, { clipboardData: { getData: (t: string) => t === 'text/html' ? html : t === 'text/plain' ? text : '' }, preventDefault() {} } as unknown as ClipboardEvent)
+}
+function pasteText(view: EditorView, text: string) {
+  return view.pasteText(text, { clipboardData: { getData: (type: string) => type === 'text/plain' ? text : '' }, preventDefault() {} } as unknown as ClipboardEvent)
+}
+const all = (view: EditorView) => view.dispatch(view.state.tr.setSelection(new AllSelection(view.state.doc)))
+const textOf = (view: EditorView) => view.state.doc.textBetween(0, view.state.doc.content.size, '\n', '\n')
+
+describe('pasted numbers: a plain run is a real list (YAZ-3727 D6), any other label is literal text (YAZ-1429)', () => {
+  function expectNoNumberedLists(view: EditorView) {
+    view.state.doc.descendants(node => { expect(node.type.name).not.toBe('ordered_list') })
+  }
+  /** Each numbered list as `start: item, item`, in document order. */
+  function numberedLists(view: EditorView): string[] {
+    const out: string[] = []
+    view.state.doc.descendants(node => {
+      if (node.type.name === 'ordered_list') out.push(`${node.attrs.order}: ${Array.from({ length: node.childCount }, (_, i) => node.child(i).firstChild?.textContent).join(', ')}`)
+    })
+    return out
+  }
+  const text = 'so there are\n\n1. solo guys\n2. guys who have an agency but its just them\n3. guys who run their own agencies and have a team\n4. and guys who work at agencies'
+  const saved = 'so there are\n\n1. solo guys\n2. guys who have an agency but its just them\n3. guys who run their own agencies and have a team\n4. and guys who work at agencies\n'
+  it('keeps a plain rich <ol> from a chat app as real numbers (D6)', async () => {
+    const { view, crepe } = await mount()
+    pasteHtml(view, '<p>so there are</p><ol><li>solo guys</li><li>guys who have an agency but its just them</li><li>guys who run their own agencies and have a team</li><li>and guys who work at agencies</li></ol>', text)
+    expect(numberedLists(view)).toEqual(['1: solo guys, guys who have an agency but its just them, guys who run their own agencies and have a team, and guys who work at agencies'])
+    expect(getMarkdownForSave(crepe)).toBe(saved)
+  })
+  it('keeps plain-text 1. 2. 3. lines as real numbers (D6)', async () => {
+    const { view, crepe } = await mount()
+    pasteText(view, text)
+    expect(numberedLists(view)).toHaveLength(1)
+    expect(getMarkdownForSave(crepe)).toBe(saved)
+  })
+  it.each([
+    ['<ol><li>Plan</li><li>Build</li></ol>', '1. Plan\n2. Build\n'],
+    ['<ol start="3"><li>Plan</li><li>Build</li></ol>', '3. Plan\n4. Build\n'],
+    ['<ol type="1"><li type="1">Plan</li><li>Build</li></ol>', '1. Plan\n2. Build\n'],
+  ])('a plain decimal <ol> pastes as a numbered list from its start: %s', async (html, markdown) => {
+    const { view, crepe } = await mount()
+    pasteHtml(view, html, 'Plan\nBuild')
+    expect(numberedLists(view)).toHaveLength(1)
+    expect(getMarkdownForSave(crepe)).toBe(markdown)
+  })
+  it.each([
+    ['1. a\n2. b\n3. c', '1: a, b, c'],
+    ['5. a\n6. b', '5: a, b'],
+  ])('plain text %j is a real numbered list', async (pasted, list) => {
+    const { view } = await mount()
+    pasteText(view, pasted)
+    expect(numberedLists(view)).toEqual([list])
+  })
+  it.each([
+    ['3) a\n4) b', '3) a\n4) b'],
+    ['09. a', '09. a'],
+    ['1. a\n3. b', '1. a\n3. b'],
+    ['1. a\n1. b', '1. a\n1. b'],
+  ])('plain text %j keeps its labels as text', async (pasted, shown) => {
+    const { view } = await mount()
+    pasteText(view, pasted)
+    expectNoNumberedLists(view)
+    expect(textOf(view)).toBe(shown)
+  })
+  it('a mixed paste keeps the plain run as numbers and the other labels as text', async () => {
+    const { view } = await mount()
+    pasteText(view, '1. a\n2. b\n\ntext\n\n3) c\n4) d')
+    expect(numberedLists(view)).toEqual(['1: a, b'])
+    expect(textOf(view)).toBe('a\nb\ntext\n3) c\n4) d')
+  })
+  it('retains original plain-text labels, punctuation and inline formatting instead of renumbering', async () => {
+    const { view, crepe } = await mount()
+    pasteText(view, '3) **first**\n9) [second](https://example.com)\n9) third')
+    expectNoNumberedLists(view)
+    expect(textOf(view)).toBe('3) first\n9) second\n9) third')
+    expect(getMarkdownForSave(crepe)).toContain('**first**')
+    expect(getMarkdownForSave(crepe)).toContain('[second](https://example.com)')
+  })
+  it('retains rich list starts, explicit item values, reverse order and marks', async () => {
+    const { view, crepe } = await mount()
+    pasteHtml(view, '<ol start="5" reversed><li><p><strong>first</strong></p></li><li value="9"><a href="https://example.com">second</a></li><li>third</li></ol>')
+    expectNoNumberedLists(view)
+    expect(textOf(view)).toBe('5. first\n9. second\n8. third')
+    expect(getMarkdownForSave(crepe)).toContain('**first**')
+    expect(getMarkdownForSave(crepe)).toContain('[second](https://example.com)')
+  })
+  it.each([['A', 27, 'AA. first\nAB. second'], ['a', 2, 'b. first\nc. second'], ['I', 4, 'IV. first\nV. second'], ['i', 9, 'ix. first\nx. second']])(
+    'preserves native HTML %s marker labels as text', async (type, start, expected) => {
+      const { view } = await mount()
+      pasteHtml(view, `<ol type="${type}" start="${start}"><li>first</li><li>second</li></ol>`)
+      expectNoNumberedLists(view)
+      expect(textOf(view)).toBe(expected)
+    },
+  )
+  it.each([
+    ['<ol style="list-style-type:lower-alpha"><li>first</li><li>second</li></ol>', 'a. first\nb. second'],
+    // Google Docs sets the style on each <li>.
+    ['<ol style="margin-top:0"><li dir="ltr" style="list-style-type:upper-roman;font-size:11pt">first</li><li style="list-style-type:upper-roman">second</li></ol>', 'I. first\nII. second'],
+    ['<ol style="list-style-type:lower-greek"><li>first</li><li>second</li></ol>', '1. first\n2. second'],
+  ])('a CSS list-style-type other than decimal (Google Docs, Word) keeps the labels as text: %s', async (html, expected) => {
+    const { view } = await mount()
+    pasteHtml(view, html)
+    expectNoNumberedLists(view)
+    expect(textOf(view)).toBe(expected)
+  })
+  it('a CSS list-style-type of decimal is still a plain <ol>: real numbers (D6)', async () => {
+    const { view } = await mount()
+    pasteHtml(view, '<ol style="list-style-type:decimal"><li style="list-style-type:decimal">Plan</li><li>Build</li></ol>', 'Plan\nBuild')
+    expect(numberedLists(view)).toEqual(['1: Plan, Build'])
+  })
+  it('preserves nested bullets, paragraphs and code around external numbered items', async () => {
+    const { view } = await mount()
+    pasteHtml(view, '<ul><li><p>parent</p><ol><li><p>child</p><ul><li>bullet</li></ul><p>continuation</p></li><li value="2">next</li></ol></li></ul><pre><code>1. literal\n2. code</code></pre>')
+    expectNoNumberedLists(view)
+    expect(view.state.doc.firstChild?.type.name).toBe('bullet_list')
+    // Crepe retains its normal trailing paragraph after a code block.
+    expect(textOf(view)).toBe('parent\n1. child\nbullet\ncontinuation\n2. next\n1. literal\n2. code\n')
+  })
+  it('a plain <ol> nested in a <ul> from a chat app stays nested, as real numbers (D6)', async () => {
+    const { view, crepe } = await mount()
+    pasteHtml(view, '<ul><li><p>parent</p><ol><li><p>child</p><ul><li>bullet</li></ul></li><li>next</li></ol></li></ul>')
+    expect(view.state.doc.firstChild?.type.name).toBe('bullet_list')
+    expect(numberedLists(view)).toEqual(['1: child, next'])
+    expect(getMarkdownForSave(crepe)).toBe('* parent\n  1. child\n     * bullet\n  2. next\n')
+  })
+  it('only changes parsed Markdown lists, preserving fenced and indented code', async () => {
+    const { view } = await mount('', true)
+    pasteText(view, '1) first\n2) second\n\n```text\n1. fenced\n2. code\n```\n\n    1. indented\n    2. code')
+    expectNoNumberedLists(view)
+    const code: string[] = []
+    view.state.doc.descendants(node => { if (node.type.name === 'code_block') code.push(node.textContent) })
+    expect(code).toEqual(['1. fenced\n2. code', '1. indented\n2. code'])
+  })
+  it('keeps numbering literal in normal fake-bullet outline paste too', async () => {
+    const { view } = await mount()
+    pasteText(view, '• parent\n• sibling\n\n1) first\n2) second')
+    expectNoNumberedLists(view)
+    expect(view.state.doc.firstChild?.type.name).toBe('bullet_list')
+    expect(textOf(view)).toContain('1) first\n2) second')
+  })
+  it('a fake-bullet outline paste keeps a plain 1. 2. run as real numbers (D6)', async () => {
+    const { view } = await mount()
+    pasteText(view, '• parent\n• sibling\n\n1. first\n2. second')
+    expect(view.state.doc.firstChild?.type.name).toBe('bullet_list')
+    expect(numberedLists(view)).toEqual(['1: first, second'])
+  })
+  it('keeps checked and unchecked Markdown task markers as literal text', async () => {
+    const { view } = await mount()
+    pasteText(view, '1) [x] done\n2) [ ] pending')
+    expectNoNumberedLists(view)
+    expect(textOf(view)).toBe('1) [x] done\n2) [ ] pending')
+  })
+  it('a plain 1. 2. task run is a real numbered task list (D6)', async () => {
+    const { view, crepe } = await mount()
+    pasteText(view, '1. [x] done\n2. [ ] pending')
+    expect(numberedLists(view)).toEqual(['1: done, pending'])
+    expect(getMarkdownForSave(crepe)).toBe('1. [x] done\n2. [ ] pending\n')
+  })
+  // `reversed` on a one-item list keeps the label `1.` but makes the list not plain, so it stays literal (D6).
+  it.each([
+    ['<ol reversed><li><!-- comment --><p>first</p></li></ol>', '1. first'],
+    ['<ol reversed><li><div><p>first</p><p>second</p></div></li></ol>', '1. first\nsecond'],
+    ['<ol reversed><li><ol reversed><li>child</li></ol></li></ol>', '1.\n1. child'],
+    ['<ol reversed><li>item</li>unusual source content</ol>', '1. item\nunusual source content'],
+  ])('keeps labels with their intended rich-text block: %s', async (html, expected) => {
+    const { view } = await mount()
+    pasteHtml(view, html)
+    expectNoNumberedLists(view)
+    expect(textOf(view)).toBe(expected)
+  })
+  it('does not automatically continue literal numbering on Enter', async () => {
+    const { view } = await mount()
+    pasteText(view, '1) first\n2) second')
+    view.dispatch(view.state.tr.setSelection(TextSelection.atEnd(view.state.doc)))
+    view.someProp('handleKeyDown', handler => handler(view, new KeyboardEvent('keydown', { key: 'Enter', keyCode: 13 })))
+    expectNoNumberedLists(view)
+    expect(textOf(view)).toBe('1) first\n2) second\n')
+  })
+  it('a pasted plain run continues on Enter, like any numbered list (D6)', async () => {
+    const { view, crepe } = await mount()
+    pasteText(view, '1. first\n2. second')
+    let end = -1
+    view.state.doc.descendants((node, pos) => { if (node.isText && node.text === 'second') end = pos + node.nodeSize })
+    view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, end)))
+    view.someProp('handleKeyDown', handler => handler(view, new KeyboardEvent('keydown', { key: 'Enter', keyCode: 13 })))
+    view.dispatch(view.state.tr.insertText('third'))
+    expect(getMarkdownForSave(crepe)).toBe('1. first\n2. second\n3. third\n')
+  })
+  it('does not reconstruct foreign numbering from ProseMirror clipboard context', async () => {
+    const { view } = await mount()
+    pasteHtml(view, '<div data-pm-slice=\'1 1 ["ordered_list",{"order":5},"list_item",{}]\'><p>Selected text</p><ol><li>child</li></ol></div>')
+    // The context's `order: 5` is gone; the visible plain <ol> is a list from 1 (D6).
+    expect(numberedLists(view)).toEqual(['1: child'])
+    // Crepe's trailing paragraph follows the list.
+    expect(textOf(view)).toBe('Selected text\nchild\n')
+  })
+  it('preserves internal ordered lists but not ordered HTML from another ProseMirror editor', async () => {
+    const { view } = await mount('* Parent\n  1. First\n  2. Second')
+    const before = view.state.doc.toJSON()
+    all(view)
+    const { dom, text } = view.serializeForClipboard(view.state.selection.content())
+    pasteHtml(view, dom.innerHTML, text)
+    expect(view.state.doc.toJSON()).toEqual(before)
+    all(view)
+    pasteHtml(view, '<ol data-pm-slice="0 0 []" reversed><li><p>External</p></li></ol>')
+    expectNoNumberedLists(view)
+    expect(textOf(view)).toBe('1. External')
+  })
+  it('retains explicit Markdown numbering and literal plain paste', async () => {
+    const { view } = await mount()
+    pasteAs('markdown', '1. first\n2. second')
+    expect(view.state.doc.firstChild?.type.name).toBe('ordered_list')
+    all(view)
+    pasteAs('plain', '1. first\n2. second')
+    expectNoNumberedLists(view)
+    expect(textOf(view)).toBe('1. first\n2. second')
+  })
+  it('pastes into the current selection as one undo step and reloads as literal text', async () => {
+    const { view, crepe } = await mount('Before middle after')
+    view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, 8, 14)))
+    const before = view.state.doc.toJSON()
+    pasteText(view, '1) first\n2) second')
+    expectNoNumberedLists(view)
+    expect(textOf(view)).toBe('Before 1) first\n2) second after')
+    const reloaded = await mount(getMarkdownForSave(crepe))
+    expectNoNumberedLists(reloaded.view)
+    expect(textOf(reloaded.view)).toBe(textOf(view))
+    expect(undo(view.state, view.dispatch)).toBe(true)
+    expect(view.state.doc.toJSON()).toEqual(before)
+  })
+  it.each(['<ol><li>first</li></ol>', '<ol><li>first</li><li>second</li></ol>', '<ol reversed><li>first</li><li>second</li></ol>'])('undoes rich numbered paste without undoing preceding typing: %s', async html => {
+    const { view } = await mount('Before')
+    view.dispatch(view.state.tr.setSelection(TextSelection.atEnd(view.state.doc)).insertText(' typed '))
+    const before = view.state.doc.toJSON()
+    pasteHtml(view, html)
+    expect(undo(view.state, view.dispatch)).toBe(true)
+    expect(view.state.doc.toJSON()).toEqual(before)
+  })
+  it('Google Docs: a lettered sublist stays under its parent, and the parent numbers stay 1, 2 (YAZ-3911)', async () => {
+    const { view, crepe } = await mount()
+    pasteHtml(
+      view,
+      '<b id="docs-internal-guid-1"><ol><li dir="ltr" style="list-style-type:decimal" aria-level="1"><p dir="ltr"><span>One</span></p></li>' +
+        '<ol><li dir="ltr" style="list-style-type:lower-alpha" aria-level="2"><p dir="ltr"><span>Sub a</span></p></li></ol>' +
+        '<li dir="ltr" style="list-style-type:decimal" aria-level="1"><p dir="ltr"><span>Two</span></p></li></ol></b>',
+      'One\nSub a\nTwo',
+    )
+    expect(numberedLists(view)).toEqual(['1: One, Two'])
+    expect(getMarkdownForSave(crepe)).toContain('a. Sub a')
+  })
+})
+
+describe('explicit paste modes through the native menu subscription', () => {
+  it('inserts plain text literally, preserving spaces, CRLF and blank lines without Markdown interpretation', async () => {
+    const { view } = await mount()
+    const text = '# Heading\r\n\r\n**bold**  [link](https://example.com)\n- item\n'
+    expect(pasteAs('plain', text)).toBe(true)
+    expect(textOf(view)).toBe(text.replace(/\r\n/g, '\n'))
+    expect(view.state.doc.firstChild?.type.name).toBe('paragraph')
+    view.state.doc.descendants(node => { expect(node.marks).toEqual([]); expect(['paragraph', 'text', 'hardbreak']).toContain(node.type.name) })
+  })
+  it('parses explicit Markdown using existing schema including marks, links and lists', async () => {
+    const { crepe, view } = await mount()
+    expect(pasteAs('markdown', '# Heading\n\n**bold** [link](https://example.com)\n\n- first\n- second')).toBe(true)
+    expect(view.state.doc.firstChild?.type.name).toBe('heading')
+    expect(getMarkdownForSave(crepe)).toContain('**bold**')
+    expect(getMarkdownForSave(crepe)).toContain('[link](https://example.com)')
+    expect(view.state.doc.content.toJSON().some((n: {type:string}) => n.type === 'bullet_list')).toBe(true)
+  })
+  it('replaces only the active selection and undoes the entire paste once', async () => {
+    const { view } = await mount('Before middle after')
+    view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, 8, 14)))
+    const before = view.state.doc.toJSON()
+    pasteAs('plain', 'new\ntext')
+    expect(textOf(view)).toBe('Before new\ntext after')
+    expect(undo(view.state, view.dispatch)).toBe(true)
+    expect(view.state.doc.toJSON()).toEqual(before)
+  })
+  it('routes only to the focused editor and unsubscribes on destroy', async () => {
+    const first = await mount('First')
+    const second = await mount('Second')
+    all(first.view); first.view.focus()
+    pasteAs('plain', 'Replacement')
+    expect(textOf(first.view)).toBe('Replacement')
+    expect(textOf(second.view)).toBe('Second')
+    const input = document.createElement('input'); document.body.append(input); input.focus()
+    expect(pasteAs('markdown', '# Native input fallback')).toBe(false)
+    input.remove()
+    for (const { crepe, root } of mounted.splice(0)) { await crepe.destroy(); root.remove() }
+    expect(listeners.size).toBe(0)
+  })
+  it('keeps Markdown pasted into a sentence inline and one undo step', async () => {
+    const { view } = await mount('Before middle after')
+    view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, 8, 14)))
+    pasteAs('markdown', '**bold**')
+    expect(view.state.doc.childCount).toBe(1)
+    expect(textOf(view)).toBe('Before bold after')
+    expect(view.state.doc.firstChild?.child(1).marks[0]?.type.name).toBe('strong')
+    undo(view.state, view.dispatch)
+    expect(textOf(view)).toBe('Before middle after')
+  })
+  it('keeps every mode literal inside code, including fake bullets on ordinary paste', async () => {
+    const { view } = await mount('```text\nold\n```', true)
+    for (const mode of ['plain', 'markdown'] as const) {
+      view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, 1, 1 + view.state.doc.firstChild!.content.size)))
+      view.focus()
+      expect(pasteAs(mode, '# heading\r\n**literal**')).toBe(true)
+      expect(view.state.doc.firstChild?.type.name).toBe('code_block')
+      expect(view.state.doc.firstChild?.textContent).toBe('# heading\n**literal**')
+    }
+    view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, 1, 1 + view.state.doc.firstChild!.content.size)))
+    pasteHtml(view, '<ul><li>one</li><li>two</li></ul>', '• one\n• two')
+    expect(view.state.doc.firstChild?.textContent).toBe('• one\n• two')
+  })
+  it('lets CodeMirror own native insertion at its internal caret', async () => {
+    const { view } = await mount('```text\ncode\n```')
+    const code = view.dom.querySelector<HTMLElement>('.cm-content')!
+    expect(code).not.toBeNull()
+    code.focus()
+    expect(pasteAs('markdown', '# literal')).toBe(false)
+    expect(view.state.doc.firstChild?.textContent).toBe('code')
+  })
+  it('does not change a read-only editor', async () => {
+    const { view } = await mount('Read only')
+    all(view)
+    view.setProps({ editable: () => false })
+    pasteAs('plain', 'replacement')
+    pasteHtml(view, '<p>replacement</p>')
+    expect(textOf(view)).toBe('Read only')
+  })
+  it('treats empty clipboard text as a no-op and never deletes the selection', async () => {
+    const { view } = await mount('Keep this')
+    all(view)
+    pasteAs('plain', ''); pasteAs('markdown', '')
+    expect(textOf(view)).toBe('Keep this')
+  })
+})
+
+/** S1: a paste runs the load rules (`normalizeEmptyItems`, with rule 8's list depth from indentation). */
+describe('paste runs the load rules (YAZ-3727 S1)', () => {
+  it('a plain-text paste of an AI-indented bullet list nests as the same file would open', async () => {
+    const { crepe, view } = await mount()
+    expect(pasteText(view, '* a\n      * b\n      * c\n* d\n\t- e')).toBe(true)
+    expect(getMarkdownForSave(crepe)).toBe('* a\n  * b\n  * c\n* d\n  * e\n')
+  })
+  it('a CRLF plain-text paste nests the same way', async () => {
+    const { crepe, view } = await mount()
+    expect(pasteText(view, '* a\r\n      * b\r\n* c')).toBe(true)
+    expect(getMarkdownForSave(crepe)).toBe('* a\n  * b\n* c\n')
+  })
+  it('a paste of a single word into a paragraph keeps the path it has today', async () => {
+    const { crepe, view } = await mount('Before middle after')
+    view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, 8, 14)))
+    pasteText(view, 'word')
+    expect(textOf(view)).toBe('Before word after')
+    expect(getMarkdownForSave(crepe)).toBe('Before word after\n')
+  })
+  it('"Paste as Markdown" runs the same rules', async () => {
+    const { crepe } = await mount()
+    expect(pasteAs('markdown', '* a\n      * b\n* c')).toBe(true)
+    expect(getMarkdownForSave(crepe)).toBe('* a\n  * b\n* c\n')
+  })
+})
+
+describe('automatic rich paste spacing', () => {
+  it('represents a standalone paragraph separator as one empty paragraph, preserving rich marks', async () => {
+    const { view, crepe } = await mount()
+    pasteHtml(view, '<b id="docs-internal-guid-test" style="font-weight:normal"><p><strong>First.</strong></p><br><p>Second.</p></b>')
+    expect(view.state.doc.childCount).toBe(3)
+    expect(view.state.doc.child(1).type.name).toBe('paragraph')
+    expect(view.state.doc.child(1).childCount).toBe(0)
+    expect(getMarkdownForSave(crepe)).toBe('**First.**\n\n<br />\n\nSecond.\n')
+  })
+  it('preserves multiple intentional standalone separators', async () => {
+    const { view } = await mount()
+    pasteHtml(view, '<p>First.</p>\n<br>\n<br>\n<p>Second.</p>')
+    expect(view.state.doc.childCount).toBe(4)
+    expect(view.state.doc.child(1).content.size).toBe(0)
+    expect(view.state.doc.child(2).content.size).toBe(0)
+  })
+  it('keeps ordinary paragraphs, inline breaks and explicit empty paragraphs', async () => {
+    const { view } = await mount()
+    pasteHtml(view, '<p>First.<br>inline</p><p></p><p>Second.</p>')
+    expect(view.state.doc.child(0).child(1).type.name).toBe('hardbreak')
+    expect(view.state.doc.child(1).content.size).toBe(0)
+  })
+  it('does not change internal clipboard structure, nested lists or code', async () => {
+    const { view } = await mount()
+    pasteHtml(view, '<p data-pm-slice="0 0 []">First.</p><br><p>Second.</p>')
+    expect(view.state.doc.child(1).firstChild?.type.name).toBe('hardbreak')
+    all(view)
+    pasteHtml(view, '<ul><li><p>Item<br>continuation</p></li></ul><pre><code>one\n\ntwo</code></pre>')
+    expect(view.state.doc.firstChild?.type.name).toBe('bullet_list')
+    expect(textOf(view)).toContain('Item\ncontinuation')
+    expect(textOf(view)).toContain('one\n\ntwo')
+  })
+  it('restores marked leading and trailing empty paragraphs with internal slice metadata', async () => {
+    const { view } = await mount()
+    const { schema } = view.state
+    view.dispatch(view.state.tr.replaceWith(0, view.state.doc.content.size, [
+      schema.nodes.paragraph.create(),
+      schema.nodes.paragraph.create(null, schema.text('Middle')),
+      schema.nodes.paragraph.create(),
+    ]))
+    const expected = view.state.doc.toJSON()
+    all(view)
+    const { dom, text } = view.serializeForClipboard(view.state.selection.content())
+    expect(dom.firstElementChild?.tagName).toBe('BR')
+    expect(dom.firstElementChild?.hasAttribute('data-pm-slice')).toBe(true)
+    expect(dom.querySelectorAll('br[data-mdapp-empty-paragraph]')).toHaveLength(2)
+    pasteHtml(view, dom.innerHTML, text)
+    expect(view.state.doc.toJSON()).toEqual(expected)
+  })
+  it('restores empty paragraphs inside nested lists without turning them into inline breaks', async () => {
+    const { view } = await mount('- parent\n  - \n  - child\n')
+    const expected = view.state.doc.toJSON()
+    all(view)
+    const { dom, text } = view.serializeForClipboard(view.state.selection.content())
+    expect(dom.querySelector('li br[data-mdapp-empty-paragraph]')).not.toBeNull()
+    pasteHtml(view, dom.innerHTML, text)
+    expect(view.state.doc.toJSON()).toEqual(expected)
+  })
+  it('does not multiply blank paragraphs across repeated rich copy/paste round trips', async () => {
+    const { view } = await mount()
+    pasteHtml(view, '<p>First.</p><br><p>Second.</p>')
+    const expected = view.state.doc.toJSON()
+    for (let i = 0; i < 3; i++) {
+      all(view)
+      const { dom, text } = view.serializeForClipboard(view.state.selection.content())
+      pasteHtml(view, dom.innerHTML, text)
+      expect(view.state.doc.toJSON()).toEqual(expected)
+    }
+  })
+})
+
+describe('image bytes on the clipboard (YAZ-1656 / YAZ-1662)', () => {
+  const IMAGE: ImageOptions = { root: '/v', pagePath: '/v/pages/n.md' }
+  const PNG = new File([new Uint8Array([1, 2, 3])], 'clip.png', { type: 'image/png' })
+  /** The written name is `<page>-<stamp>.png`; the clock is the code's, so only its shape is pinned. */
+  const IMG = String.raw`!\[n-\d{8}-\d{6}\]\(assets/images/n-\d{8}-\d{6}\.png\)`
+  /** A ClipboardEvent / DragEvent stand-in: jsdom has no DataTransfer, and the two lists are all the code reads. */
+  const withFiles = (files: File[], data: Record<string, string> = {}) => {
+    const transfer = { files: files as unknown as FileList, items: [] as unknown as DataTransferItemList, getData: (t: string) => data[t] ?? '' } as unknown as DataTransfer
+    return { clipboardData: transfer, dataTransfer: transfer, preventDefault() {}, clientX: 0, clientY: 0 } as unknown as ClipboardEvent & DragEvent
+  }
+  const drop = (view: EditorView, event: DragEvent) => view.someProp('handleDrop', (handle) => handle(view, event, Slice.empty, false))
+  beforeEach(() => {
+    writeAsset.mockReset()
+    writeAsset.mockResolvedValue({ path: '/v/assets/images/n.png', mtime: 1, size: 3 })
+  })
+
+  it('an image file wins over the HTML riding with it: the bytes are written, the markup never lands', async () => {
+    const { view, crepe } = await mount('', false, IMAGE)
+    const html = '<p>Finder copy</p>'
+    expect(view.pasteHTML(html, withFiles([PNG], { 'text/html': html, 'text/plain': 'Finder copy' }))).toBe(true)
+    await vi.waitFor(() => expect(getMarkdownForSave(crepe)).toMatch(new RegExp(`^${IMG}\n$`)))
+    expect(writeAsset).toHaveBeenCalledTimes(1)
+    expect(textOf(view)).not.toContain('Finder copy')
+  })
+
+  it('inside a code block the image is refused: nothing written, the code untouched', async () => {
+    const { view } = await mount('```text\ncode\n```', true, IMAGE)
+    view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, 2)))
+    view.pasteHTML('', withFiles([PNG]))
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(writeAsset).not.toHaveBeenCalled()
+    expect(view.state.doc.firstChild?.type.name).toBe('code_block')
+    expect(view.state.doc.firstChild?.textContent).toBe('code')
+  })
+
+  it('a dropped image lands at the DROP position, not at the caret', async () => {
+    const { view, crepe } = await mount('before after', false, IMAGE)
+    view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, 1)))
+    // jsdom has no layout: the drop coordinates resolve to "after `before `" by hand.
+    view.posAtCoords = () => ({ pos: 8, inside: 0 })
+    expect(drop(view, withFiles([PNG]))).toBe(true)
+    await vi.waitFor(() => expect(getMarkdownForSave(crepe)).toMatch(new RegExp(`^before ${IMG}after\n$`)))
+  })
+
+  it('a drop over a code block is refused outright — handled, and nothing written', async () => {
+    const { view } = await mount('```text\ncode\n```', true, IMAGE)
+    view.posAtCoords = () => ({ pos: 2, inside: 0 })
+    expect(drop(view, withFiles([PNG]))).toBe(true)
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(writeAsset).not.toHaveBeenCalled()
+    expect(view.state.doc.firstChild?.textContent).toBe('code')
+  })
+})
+
+describe('Google Docs / rich HTML paste preserves non-default text color & font size (YAZ-6695 #4)', () => {
+  it('preserves non-default inline color and pt/px font-size while filtering default black and default body sizes', async () => {
+    const { crepe, view } = await mount()
+    pasteHtml(
+      view,
+      '<b id="docs-internal-guid-1" style="font-weight:normal">' +
+        '<p><span style="color:#000000;font-size:11pt">plain11</span> ' +
+        '<span style="color:rgb(0, 0, 0);font-size:12pt">plain12</span> ' +
+        '<span style="font-size:14.6667px">plain14</span> ' +
+        '<span style="font-size:15px">plain15</span> ' +
+        '<span style="font-size:16px">plain16</span></p>' +
+        '<p><span style="color:#e03131;font-size:18pt">big red</span> ' +
+        '<span style="color:rgb(25, 113, 194);font-size:200pt">clamped blue</span> ' +
+        '<span style="font-size:4pt">tiny</span></p></b>',
+      'plain11 plain12 plain14 plain15 plain16\nbig red clamped blue tiny',
+    )
+    const saved = getMarkdownForSave(crepe)
+    expect(saved).toContain('plain11 plain12 plain14 plain15 plain16')
+    expect(saved).not.toContain('#000000')
+    expect(saved).not.toContain('font-size: 15px')
+    expect(saved).not.toContain('font-size: 16px')
+    expect(saved).toContain('color: #e03131')
+    expect(saved).toContain('font-size: 24px')
+    expect(saved).toContain('color: #1971c2')
+    expect(saved).toContain('font-size: 96px')
+    expect(saved).toContain('font-size: 8px')
+  })
+})

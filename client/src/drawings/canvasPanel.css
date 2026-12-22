@@ -1,0 +1,144 @@
+/*
+ * WHAT THE CANVAS PANEL'S TABS SHARE (🔒 YAZ-1775 D8 amended). Add (YAZ-4157: the Images and Components
+ * tabs, merged) and Present are two readings of one docked panel, so their shell, their tile pictures, their
+ * placeholder and their message boxes are declared ONCE, here.
+ *
+ * The custom properties are the ENGINE's: this panel renders inside the engine's own sidebar and
+ * follows its light/dark theme, not the shell's. A hardcoded colour here would be unreadable in
+ * dark mode, which is exactly what happened to the Images tab's error box.
+ *
+ * Each tab keeps its own sheet for what is genuinely its own.
+ */
+
+/* The panel's width (YAZ-4157 demo 6C). The engine sets `--right-sidebar-width` inline and reads it for the panel and
+   for the canvas beside a docked panel; the surface's `--canvas-panel-width`, the dragged width, wins over it. The surface
+   always sets it; 302 px here, `CANVAS_PANEL_DEFAULT_W` (shared/types.ts) and the engine's `RIGHT_SIDEBAR_WIDTH` are
+   the same default and change together. */
+.drawing-surface .excalidraw {
+  --right-sidebar-width: var(--canvas-panel-width, 302px) !important;
+}
+
+/* The panel's drag edge: over its right border, a hit area wider than the line. */
+.canvas-panel__resize {
+  bottom: 0;
+  cursor: col-resize;
+  position: absolute;
+  right: -4px;
+  top: 0;
+  width: 8px;
+  z-index: 2;
+}
+
+.canvas-panel__resize:hover,
+.canvas-panel__resize:focus-visible {
+  background: var(--color-primary);
+  opacity: 0.35;
+  outline: none;
+}
+
+/* The panel shell: a column that fills the sidebar and scrolls nothing itself. */
+.image-studio,
+.presentation-sidebar {
+  box-sizing: border-box;
+  color: var(--text-primary-color);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  height: 100%;
+  min-height: 0;
+  padding: 12px;
+}
+
+/* The quiet text of both tabs (filter labels, footer links, pack counts, notices). Nothing defined it, so it showed in
+   the full text colour (YAZ-4366 audit 111). The engine's greys, which have no dark values of their own: 6.7:1 on the
+   light panel, 5.5:1 on the dark one. */
+.image-studio,
+.presentation-sidebar {
+  --text-secondary-color: var(--color-gray-70);
+}
+
+.excalidraw.theme--dark .image-studio,
+.excalidraw.theme--dark .presentation-sidebar {
+  --text-secondary-color: var(--color-gray-50);
+}
+
+/* A tile's picture sits on a chequerboard: these are transparent graphics. One board, one square size, for the
+   grid tiles and the save step's picture alike. */
+.image-studio__preview,
+.image-studio__naming-preview {
+  align-items: center;
+  /* YAZ-4348 demo: a real chequerboard (two offset layers, not the half pattern that drew a zigzag). YAZ-4443 (round
+     2, "the background still adds some noise"): very faint, the panel's text colour at 3 %, just enough to say
+     "transparent". */
+  --image-studio-check: color-mix(in srgb, var(--text-primary-color) 3%, transparent);
+  /* YAZ-4443: the two tiles a picture can get (`lib/pictureTone.tsx` measures it). In each theme one of them is the
+     panel itself, so a picture that already reads on the theme's tile keeps today's look. */
+  --picture-tile-light: var(--island-bg-color);
+  --picture-tile-dark: #232329;
+  background-color: var(--island-bg-color);
+  background-image:
+    linear-gradient(45deg, var(--image-studio-check) 25%, transparent 25%, transparent 75%, var(--image-studio-check) 75%),
+    linear-gradient(45deg, var(--image-studio-check) 25%, transparent 25%, transparent 75%, var(--image-studio-check) 75%);
+  background-position: 0 0, 6px 6px;
+  background-size: 12px 12px;
+  display: flex;
+  justify-content: center;
+  overflow: hidden;
+  position: relative;
+}
+
+.excalidraw.theme--dark .image-studio__preview,
+.excalidraw.theme--dark .image-studio__naming-preview {
+  --picture-tile-light: #e4e4e9;
+  --picture-tile-dark: var(--island-bg-color);
+}
+
+/* YAZ-4443 ("Auto per picture"): a dark picture (black line art) gets the light tile, a light picture (a white icon)
+   the dark one; each tile's check is equally faint. A mid picture, or one that could not be measured, keeps the
+   theme's tile above. */
+.image-studio__preview.is-light-tile,
+.image-studio__naming-preview.is-light-tile {
+  --image-studio-check: rgb(0 0 0 / 3%);
+  background-color: var(--picture-tile-light);
+}
+
+.image-studio__preview.is-dark-tile,
+.image-studio__naming-preview.is-dark-tile {
+  --image-studio-check: rgb(255 255 255 / 3%);
+  background-color: var(--picture-tile-dark);
+}
+
+.image-studio__preview img {
+  height: 100%;
+  object-fit: contain;
+  width: 100%;
+}
+
+/* A picture that could not be had (offline, no key, a name the set dropped, a missing PNG): the
+   tile keeps its size and the card stays clickable — only the picture is missing. */
+.image-studio__placeholder {
+  display: block;
+  height: 100%;
+  width: 100%;
+}
+
+/* The two message boxes. A passive notice never reads as danger; an error does, in both themes. */
+.image-studio__state,
+.image-studio__notice,
+.image-studio__warning {
+  border-radius: 8px;
+  color: var(--text-secondary-color);
+  font-size: 11px;
+  line-height: 1.4;
+  padding: 9px;
+}
+
+.image-studio__error {
+  background: var(--color-danger-light);
+  border: 1px solid var(--color-danger);
+  border-radius: 8px;
+  color: var(--text-primary-color);
+  font-size: 11px;
+  line-height: 1.4;
+  padding: 8px;
+}

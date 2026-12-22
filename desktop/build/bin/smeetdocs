@@ -1,0 +1,32 @@
+#!/bin/sh
+# The `smeetdocs` command (YAZ-1617, YAZ-6314): the app's own Electron run as plain Node — VS Code's `code` pattern.
+# macOS:  Contents/Resources/bin/smeetdocs -> Contents/MacOS/Smeet Docs
+# Linux:  <appDir>/resources/bin/smeetdocs -> <appDir>/smeet-docs
+# A symlink from anywhere (e.g. /usr/local/bin/smeetdocs or ~/.local/bin/smeetdocs) resolves back here.
+SELF="$(readlink -f "$0")"
+BIN_DIR="$(dirname "$SELF")"
+RES_DIR="$(dirname "$BIN_DIR")"
+ROOT_DIR="$(dirname "$RES_DIR")"
+
+if [ -x "$ROOT_DIR/MacOS/Smeet Docs" ]; then
+  APP_BIN="$ROOT_DIR/MacOS/Smeet Docs"
+elif [ -x "$ROOT_DIR/smeet-docs" ]; then
+  APP_BIN="$ROOT_DIR/smeet-docs"
+elif [ -n "${SMEET_DOCS_EXECUTABLE:-}" ] && [ -x "$SMEET_DOCS_EXECUTABLE" ]; then
+  APP_BIN="$SMEET_DOCS_EXECUTABLE"
+else
+  echo "smeetdocs: could not find Smeet Docs executable next to $ROOT_DIR" >&2
+  exit 1
+fi
+
+if [ -f "$RES_DIR/app.asar" ]; then
+  CLI_ENTRY="$RES_DIR/app.asar/out/main/cli.js"
+elif [ -f "$RES_DIR/app/out/main/cli.js" ]; then
+  CLI_ENTRY="$RES_DIR/app/out/main/cli.js"
+else
+  echo "smeetdocs: could not find cli.js under $RES_DIR" >&2
+  exit 1
+fi
+
+export SMEET_DOCS_EXECUTABLE="${SMEET_DOCS_EXECUTABLE:-$APP_BIN}"
+ELECTRON_RUN_AS_NODE=1 exec "$APP_BIN" "$CLI_ENTRY" "$@"

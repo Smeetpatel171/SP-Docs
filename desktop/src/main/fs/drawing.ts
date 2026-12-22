@@ -1,0 +1,275 @@
+/**
+ * THE DRAWING DOCUMENT'S TWO DOORS (Draw's 🔒 YAZ-1810, ported by YAZ-3028 D2).
+ *
+ * `drawing:load` and `drawing:save` are the ONLY way a `.excalidraw` opened AS A DOCUMENT reads
+ * and writes. One door per DIRECTION, not one per artefact, because a scene and the image bytes
+ * it names are ONE thing: a load is "the scene, then its images", a save is "the images, then the
+ * scene", and splitting either across two calls would let a renderer land half of it — a scene on
+ * disk naming bytes that are not there.
+ *
+ * The read ceiling is `MAX_DRAWING_BYTES` (200 MiB): a LEGACY scene — an upstream export, or one
+ * an older build wrote — embeds its images as base64 and is routinely past 10 MiB before it has
+ * been opened once. The cap exists to refuse a file that has stopped being a document, not to
+ * police normal ones.
+ *
+ * THE SCENE IS VALIDATED HERE, not only in the renderer: a corrupt or empty `.excalidraw` comes
+ * back as one `IO_ERROR` naming the path, which the editor shows as a readable error pane. The
+ * check is deliberately the OUTLINE only (an object with an `elements` array) — the file is user
+ * data, and the engine's own `restore()` is what decides whether those elements are a scene.
+ *
+ * Requests cross IPC from a sandboxed renderer, so their shape is checked like a request body,
+ * never trusted from the type.
+ *
+ * PICTURES INSIDE BY DEFAULT (YAZ-3943 D5, which reverses 🔒 YAZ-1775 D3 "the vault file never
+ * embeds"). A board keeps every picture a live element uses in its own `files` map, engine-shaped
+ * (`{ mimeType, id, dataURL, created }`), so a board copied alone keeps its pictures. The renderer still
+ * sends the small scene (`files: {}`) and only the pictures it has not sent before (`newFiles`), so
+ * typing and drawing pay nothing for it: MAIN does the embed. A save reads the current file ONCE,
+ * takes the pictures from it (an old board: from `assets/`), adds the new ones, drops the ones no
+ * live element uses, and writes the whole file. The `assets/` copies stay; nothing deletes from it.
+ * The 50 MB rule: a save that would make the file `PICTURES_INSIDE_MAX_BYTES` or bigger moves the
+ * pictures out instead and says so (`movedOut`), so the renderer can show its notice.
+ *
+ * "PICTURES OUT" (`"pictures": "assets"` in the block; the cog's button, `fs/boardPictures.ts`) keeps
+ * the old shape: the scene carries `files: {}`; image elements keep only their `fileId`; the
+ * bytes sit at `<root>/assets/<fileId>.<ext>` (the engine's own SHA-1 id, the mime's extension) — or,
+ * for a board whose block names its OWN folder (`picturesFolder`, YAZ-3943 demo round 3), at
+ * `<root>/<folder>/<fileId>.<ext>` — the folder may be outside the vault, stored absolute: a read looks in
+ * that folder first, then in `assets/` (pictures written there before the switch), then in the scene's own
+ * `files`; a write lands in that folder, unless it is an outside folder the user never picked
+ * (`landingFolder`, `fs/picturesFolders.ts`): then in `assets/`, where the read still finds it.
+ * An asset is IMMUTABLE — the same bytes always get the same name — so a save never rewrites one
+ * (tmp + fsync + `link`, which never replaces; EEXIST means it is already exactly these bytes). A
+ * scene that still embeds `files` opens — its entries come back in `files`, and its `json`
+ * without them, so the bytes cross the bridge once (🔒 YAZ-2073 D7); opening it writes nothing — and
+ * a "pictures out" board SHRINKS on its next save:
+ * `liftEmbedded` takes the referenced bytes out of the scene and `landAssets` writes them into the
+ * store, then the scene is written lean. A page embed's sidecar (YAZ-852) keeps its pictures inside
+ * as it always has.
+ *
+ * ASSETS FIRST, THEN THE SCENE. A scene on disk must never name bytes that are not there, so
+ * every asset lands before the file that references it. The reverse order would leave a crash
+ * window in which the document is broken; this order's worst case is an unreferenced asset (Docs
+ * has no orphan sweep: the user's own files may sit in `assets/`, YAZ-3028).
+ *
+ * A REFERENCED ID WITH NO BYTES ANYWHERE is left OUT of the response rather than raised as an
+ * error: the engine draws its missing-image placeholder and the document still opens. Losing a
+ * picture must never cost the user the board it was on.
+ *
+ * THE `yaseendraw` BLOCK (🔒 YAZ-1834 D3) rides the same atomic write. The engine's serializer
+ * drops keys it does not know, so the renderer never sends the block back; the save re-reads it
+ * off the CURRENT file's head, keeps `createdAt` (and every key the backfill put there, D5), sets
+ * `updatedAt` to now, and `stampBoardMetaScene` places it first. A board with no block is born one on
+ * this save, aged by its pre-save mtime. This happens after the conflict guard and the assets, so
+ * a refused save stamps nothing and a stamped scene never names bytes that are not there.
+ *
+ * Pure rules (`referencedFileIds`, `stripEmbeddedScene`, `stampBoardMetaScene`, …) live in
+ * `shared/drawingAssets.ts`; this file is the fs around them.
+ */
+import path from 'node:path'
+import type { DrawingFileEntry, DrawingLandAssetsResponse, DrawingLoadResponse, DrawingNewFile, DrawingResolveAssetsResponse, DrawingSaveResponse } from '@shared/types'
+import { isRecord } from '@shared/guards'
+import { assetFileName, BOARD_META_HEAD_BYTES, extForMime, isValidFileId, parseBoardMetaBlock, parseDataUrl, PICTURES_INSIDE_MAX_BYTES, PICTURES_KEY, PICTURES_OUT, picturesFolderOf, picturesOut, serializeBoard, stampBoardMetaScene, BOARD_ID_KEY, boardIdOf, withSwitchTime, stripEmbeddedScene, type BoardMetaBlock } from '@shared/drawingAssets'
+import { vaultPageId } from '@shared/pageId'
+import { isSyncConflictCopy } from '@shared/syncConflict'
+import { boardIdKeeper } from '../vaultIndex/live'
+import { mintIds, vaultIds } from '../vaultIndex/mint'
+import { BOARDS, boardTarget, guardedStamp } from './boardDocument'
+import type { BoardHead } from './boardHead'
+import { readBoundedRegularFile } from './boundedRead'
+import { atomicWrite, BridgeFailure, fsCall, requireDir } from './fsUtils'
+import { landingFolder } from './picturesFolders'
+import { embedPictures, fromStore, landAssets, liftEmbedded, parseScene, resolveFiles, type PendingAsset } from './pictureStore'
+
+// The store's half lives in `pictureStore.ts` (YAZ-4071 7B); the doors' other callers keep importing it from here.
+export { embedPictures, landAssets, liftEmbedded, parseScene, resolveFiles, type PendingAsset }
+
+/**
+ * `drawing:load`. `imageMaxPx` (a PICTURE of the scene, never an editor) is validated here; `fit`,
+ * the hover preview's thumbnail cache (`ipc/board.ts`, YAZ-3035), answers it. Without `fit` (tests)
+ * the pictures come back as their own bytes.
+ */
+export async function loadDrawing(req: unknown, fit?: (files: Record<string, DrawingFileEntry>, elements: readonly unknown[], maxPx: number) => Promise<Record<string, DrawingFileEntry>>): Promise<DrawingLoadResponse> {
+  const { dir, file, body } = boardTarget(req, 'drawing')
+  const { imageMaxPx } = body
+  if (imageMaxPx !== undefined && (typeof imageMaxPx !== 'number' || !Number.isInteger(imageMaxPx) || imageMaxPx <= 0)) throw new BridgeFailure('BAD_REQUEST', "'imageMaxPx' must be a positive integer", { path: file })
+  await requireDir(dir)
+  const snapshot = await readBoundedRegularFile(file, BOARDS.drawing.max, BOARDS.drawing.tooLarge)
+  const text = snapshot.data.toString('utf8')
+  // The ONE parse: the outline check, the embedded pictures and the lean text all come from it.
+  const { scene, elements } = parseScene(text, file, 'IO_ERROR')
+  const { lean, embedded } = stripEmbeddedScene(scene)
+  const block = headBlock(snapshot.data)
+  const { files, stored } = await resolveFiles(dir, embedded, elements, picturesFolderOf(block))
+  // 🔒 Draw's YAZ-2073 D7: a legacy scene's pictures travel once, in `files` — the renderer replaces
+  // the scene's own map with them anyway. Every other board's text is sent exactly as it sits on disk.
+  const json = Object.keys(embedded).length === 0 ? text : serializeBoard(lean)
+  const pictures = imageMaxPx === undefined || fit === undefined ? files : await fit(files, elements, imageMaxPx)
+  // YAZ-3943 D5: an "inside" board's save finds every picture in the file or the store by itself,
+  // so the renderer never ships one of them back; a "pictures out" board's are the store's only.
+  const kept = picturesOut(block) ? stored : Object.keys(files).sort()
+  return { path: file, json, mtime: snapshot.mtime, size: snapshot.size, files: pictures, stored: kept }
+}
+
+/** The `yaseendraw` block off a board's bytes, by the head rule `readBoardHead` reads it with (🔒 YAZ-1834 D7). */
+function headBlock(data: Buffer): BoardMetaBlock | null {
+  return parseBoardMetaBlock(data.subarray(0, BOARD_META_HEAD_BYTES).toString('utf8'))
+}
+
+/** One `newFiles` entry, checked like a request body — it names a file the renderer wants created. */
+function checkAsset(entry: unknown, file: string): PendingAsset {
+  if (!isRecord(entry)) throw new BridgeFailure('BAD_REQUEST', 'newFiles entries must be objects', { path: file })
+  const { fileId, mimeType, dataURL } = entry
+  if (!isValidFileId(fileId)) throw new BridgeFailure('BAD_REQUEST', "'fileId' must be a plain id", { path: file })
+  if (typeof mimeType !== 'string' || extForMime(mimeType) === null) throw new BridgeFailure('BAD_REQUEST', `unsupported image type for ${fileId}`, { path: file })
+  const data = typeof dataURL === 'string' ? parseDataUrl(dataURL) : null
+  if (data === null) throw new BridgeFailure('BAD_REQUEST', `'dataURL' for ${fileId} must be a base64 data URL`, { path: file })
+  const name = assetFileName(fileId, mimeType)
+  if (name === null) throw new BridgeFailure('BAD_REQUEST', `unsupported image type for ${fileId}`, { path: file })
+  return { fileId, name, bytes: Buffer.from(data.base64, 'base64') }
+}
+
+/**
+ * The board as it is now, read ONCE (YAZ-3943 D5): its head for the stamp and the conflict guard,
+ * its bytes for an "inside" save's pictures. A file that is gone is null, as `readBoardHead` answers.
+ */
+async function readCurrent(file: string): Promise<{ head: BoardHead; data: Buffer } | null> {
+  try {
+    const snap = await readBoundedRegularFile(file, BOARDS.drawing.max, BOARDS.drawing.tooLarge)
+    return { head: { block: headBlock(snap.data), mtime: snap.mtime, size: snap.size }, data: snap.data }
+  } catch (err) {
+    if (err instanceof BridgeFailure && (err.code === 'NOT_FOUND' || err.code === 'NOT_A_FILE')) return null
+    throw err
+  }
+}
+
+/**
+ * The ID a save gives the board (YAZ-3943 4C), or undefined: the vault does not give IDs, or the block holds an ID of
+ * this vault already. An ID of another vault, or another tool's, is none, as a page's is (YAZ-2420 D30): the vault's
+ * door gives a new one. The door is the page's (`mintIds`), so a board and a page never share a number.
+ * YAZ-4129 6B3: an ID that another board keeps (a Finder copy's, `boardIdKeeper`) is none for this one either.
+ */
+async function boardIdToGive(root: string, file: string, block: BoardMetaBlock | null | undefined): Promise<string | undefined> {
+  if (isSyncConflictCopy(file)) return undefined
+  const { answer, letters } = await vaultIds(root)
+  if (answer !== true) return undefined
+  const held = vaultPageId(boardIdOf(block), letters)
+  if (held !== undefined) {
+    const keeper = await boardIdKeeper(root, boardIdOf(block)!)
+    if (keeper === undefined || keeper === file) return undefined
+  }
+  return (await mintIds(root, 1))?.[0]
+}
+
+/** `approved` (YAZ-3943 demo round 3): the outside pictures folders the user picked (`AppState.approvedPictureFolders`), the only ones a save writes to. */
+export async function saveDrawing(req: unknown, approved: readonly string[] = []): Promise<DrawingSaveResponse> {
+  const { dir, file, body } = boardTarget(req, 'drawing')
+  const { json, expectedMtime, newFiles } = body
+  if (typeof json !== 'string') throw new BridgeFailure('BAD_REQUEST', "'json' must be a string", { path: file })
+  if (expectedMtime !== undefined && typeof expectedMtime !== 'number') throw new BridgeFailure('BAD_REQUEST', "'expectedMtime' must be a number", { path: file })
+  if (!Array.isArray(newFiles)) throw new BridgeFailure('BAD_REQUEST', "'newFiles' must be an array", { path: file })
+  // Every check before any write: a half-landed save is worse than a refused one.
+  // The ONE parse of the scene; it is stripped and stamped as an object and serialized once (YAZ-2073 5G).
+  const { scene, elements } = parseScene(json, file, 'BAD_REQUEST')
+  const pending = newFiles.map((entry) => checkAsset(entry, file))
+  await requireDir(dir)
+  const current = await readCurrent(file)
+  const known = current?.head ?? null
+  // A board's ID (YAZ-3943 4C): given on its first save in a vault that gives IDs, never on a save the guard refuses.
+  const conflict = expectedMtime !== undefined && known !== null && known.mtime !== expectedMtime
+  const id = conflict ? undefined : await boardIdToGive(dir, file, known?.block)
+  const withId = (block: BoardMetaBlock | null): BoardMetaBlock | null => (id === undefined ? block : ({ ...block, [BOARD_ID_KEY]: id } as BoardMetaBlock))
+  const given = id === undefined ? {} : { id }
+
+  if (picturesOut(known?.block)) {
+    // "Pictures out": a scene's still-embedded bytes shrink into the store on THIS save (see `liftEmbedded`).
+    const { lean, lifted } = liftEmbedded(scene, elements, new Set(pending.map((p) => p.fileId)))
+    pending.push(...lifted)
+    const stamped = await guardedStamp(file, 'drawing', expectedMtime, (at, prior) => serializeBoard(stampBoardMetaScene(lean, at, withId(prior))), known)
+    // Assets first (see the module doc), and only once the conflict guard has passed — a refused
+    // save must leave the vault exactly as it found it. A save with no new picture asks no `realpath` (YAZ-4071 nit).
+    const persisted = pending.length === 0 ? [] : await landAssets(dir, pending, await landingFolder(dir, picturesFolderOf(known?.block), approved))
+    const { mtime, size } = await fsCall(file, () => atomicWrite(file, stamped))
+    return { path: file, mtime, size, persisted, ...given }
+  }
+
+  // Inside (YAZ-3943 D5): the new pictures, any the scene sent inside itself, the file's own, then the store.
+  const fresh: Record<string, DrawingFileEntry> = {}
+  for (const { fileId, mimeType, dataURL } of newFiles as DrawingNewFile[]) fresh[fileId] = { mimeType, dataURL }
+  const { lean, embedded: sent } = stripEmbeddedScene(scene)
+  let prior: Record<string, unknown> | null = null
+  try {
+    if (current !== null) prior = parseScene(current.data.toString('utf8'), file, 'IO_ERROR').scene
+  } catch {
+    // A file that is not a scene has no pictures to keep; the save writes over it, as it always has.
+  }
+  const pictures = await embedPictures(dir, elements, [fresh, sent, prior === null ? {} : stripEmbeddedScene(prior).embedded], prior, picturesFolderOf(known?.block))
+  const inside = { ...lean, files: pictures }
+  let movedOut = false
+  const stamped = await guardedStamp(
+    file,
+    'drawing',
+    expectedMtime,
+    (at, held) => {
+      const block = withId(held)
+      const full = serializeBoard(stampBoardMetaScene(inside, at, block))
+      if (Buffer.byteLength(full, 'utf8') < PICTURES_INSIDE_MAX_BYTES) return full
+      // The 50 MB rule (D5): the pictures go out, and the block says so from now on.
+      movedOut = true
+      return serializeBoard(stampBoardMetaScene(lean, at, withSwitchTime({ ...block, [PICTURES_KEY]: PICTURES_OUT }, PICTURES_KEY, at.updatedAt) as BoardMetaBlock))
+    },
+    known,
+  )
+  if (!movedOut) {
+    const { mtime, size } = await fsCall(file, () => atomicWrite(file, stamped))
+    return { path: file, mtime, size, persisted: Object.keys(pictures), inside: true, ...given }
+  }
+  const persisted = await landAssets(dir, liftEmbedded(inside, elements).lifted)
+  const { mtime, size } = await fsCall(file, () => atomicWrite(file, stamped))
+  return { path: file, mtime, size, persisted, movedOut: true, ...given }
+}
+
+/**
+ * `drawing:resolve-assets` (YAZ-5040): resolves image `fileIds` from `<root>/assets/` for an inline Excalidraw
+ * drawing living inside a `.md` file. Optionally downscales via `fit` when `imageMaxPx` is given (preview window).
+ */
+export async function resolveDrawingAssets(
+  req: unknown,
+  fit?: (files: Record<string, DrawingFileEntry>, elements: readonly unknown[], maxPx: number) => Promise<Record<string, DrawingFileEntry>>,
+): Promise<DrawingResolveAssetsResponse> {
+  if (!isRecord(req)) throw new BridgeFailure('BAD_REQUEST', 'request must be an object')
+  const { root, fileIds, imageMaxPx } = req
+  if (typeof root !== 'string' || !path.isAbsolute(root)) throw new BridgeFailure('BAD_REQUEST', "'root' must be an absolute path")
+  if (!Array.isArray(fileIds)) throw new BridgeFailure('BAD_REQUEST', "'fileIds' must be an array")
+  if (imageMaxPx !== undefined && (typeof imageMaxPx !== 'number' || !Number.isInteger(imageMaxPx) || imageMaxPx <= 0)) {
+    throw new BridgeFailure('BAD_REQUEST', "'imageMaxPx' must be a positive integer")
+  }
+  await requireDir(root)
+  const valid = [...new Set(fileIds.filter((id): id is string => isValidFileId(id)))].sort()
+  const found = await fromStore(root, valid, null)
+  const stored = Object.keys(found).sort()
+  const files =
+    imageMaxPx === undefined || fit === undefined
+      ? found
+      : await fit(
+          found,
+          stored.map((fileId) => ({ type: 'image', fileId, isDeleted: false })),
+          imageMaxPx,
+        )
+  return { files, stored }
+}
+
+/**
+ * `drawing:land-assets` (YAZ-5040): lands pasted image bytes into `<root>/assets/` before saving an inline
+ * Excalidraw drawing back into `.md` (files: {} stays lean). Atomic `tmp + fsync + link`.
+ */
+export async function landDrawingAssets(req: unknown): Promise<DrawingLandAssetsResponse> {
+  if (!isRecord(req)) throw new BridgeFailure('BAD_REQUEST', 'request must be an object')
+  const { root, newFiles } = req
+  if (typeof root !== 'string' || !path.isAbsolute(root)) throw new BridgeFailure('BAD_REQUEST', "'root' must be an absolute path")
+  if (!Array.isArray(newFiles)) throw new BridgeFailure('BAD_REQUEST', "'newFiles' must be an array")
+  await requireDir(root)
+  const pending = newFiles.map((entry) => checkAsset(entry, root))
+  const persisted = pending.length === 0 ? [] : await landAssets(root, pending)
+  return { persisted }
+}

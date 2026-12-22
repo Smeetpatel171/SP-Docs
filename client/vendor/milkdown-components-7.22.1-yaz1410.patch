@@ -1,0 +1,1812 @@
+--- a/src/table-block/dnd/preview.ts
++++ b/src/table-block/dnd/preview.ts
+@@ -1,3 +1,8 @@
++function getEffectiveCSSZoom(element: Element): number {
++  const zoom = (element as Element & { currentCSSZoom?: number }).currentCSSZoom
++  return Number.isFinite(zoom) && zoom! > 0 ? zoom! : 1
++}
++
+ export function clearPreview(previewRoot: HTMLElement) {
+   while (previewRoot.firstChild) previewRoot.removeChild(previewRoot.firstChild)
+ }
+@@ -9,6 +14,7 @@
+   tableContent: HTMLElement,
+   index: number
+ ) {
++  const zoom = getEffectiveCSSZoom(tableContent)
+   const { width: tableWidth, height: tableHeight } = tableContent
+     .querySelector('tbody')!
+     .getBoundingClientRect()
+@@ -21,8 +27,8 @@
+     const height = row.getBoundingClientRect().height
+ 
+     Object.assign(preview.style, {
+-      width: `${tableWidth}px`,
+-      height: `${height}px`,
++      width: `${tableWidth / zoom}px`,
++      height: `${height / zoom}px`,
+     })
+ 
+     preview.dataset.show = 'true'
+@@ -47,8 +53,8 @@
+     })
+ 
+     Object.assign(preview.style, {
+-      width: `${width}px`,
+-      height: `${tableHeight}px`,
++      width: `${width! / zoom}px`,
++      height: `${tableHeight / zoom}px`,
+     })
+ 
+     preview.dataset.show = 'true'
+--- a/src/table-block/dnd/drag-over-handler.ts
++++ b/src/table-block/dnd/drag-over-handler.ts
+@@ -1,3 +1,8 @@
++function getEffectiveCSSZoom(element: Element): number {
++  const zoom = (element as Element & { currentCSSZoom?: number }).currentCSSZoom
++  return Number.isFinite(zoom) && zoom! > 0 ? zoom! : 1
++}
++
+ import { computePosition, offset } from '@floating-ui/dom'
+ import { throttle } from 'lodash-es'
+ 
+@@ -24,25 +29,27 @@
+ 
+     if (!contentRoot.offsetParent) return
+ 
++    const zoom = getEffectiveCSSZoom(contentRoot)
+     const wrapperOffsetTop = (contentRoot.offsetParent as HTMLElement).offsetTop
+     const wrapperOffsetLeft = (contentRoot.offsetParent as HTMLElement)
+       .offsetLeft
+ 
+     if (info.type === 'col') {
+-      const width = dom.col.getBoundingClientRect().width
+-      const { left, width: fullWidth } = contentRoot.getBoundingClientRect()
+-      const leftGap = wrapperOffsetLeft - left
+-      const previewLeft = e.clientX + leftGap - width / 2
++      const width = dom.col.getBoundingClientRect().width / zoom
++      const { left, width: scaledFullWidth } = contentRoot.getBoundingClientRect()
++      const fullWidth = scaledFullWidth / zoom
++      const pointerLeft = wrapperOffsetLeft + (e.clientX - left) / zoom
++      const previewLeft = pointerLeft - width / 2
+ 
+       const [startX] = info.startCoords
+       const direction = startX < e.clientX ? 'right' : 'left'
+ 
+       preview.style.top = `${wrapperOffsetTop}px`
+       const previewLeftOffset =
+-        previewLeft < left + leftGap - 20
+-          ? left + leftGap - 20
+-          : previewLeft > left + fullWidth + leftGap - width + 20
+-            ? left + fullWidth + leftGap - width + 20
++        previewLeft < wrapperOffsetLeft - 20
++          ? wrapperOffsetLeft - 20
++          : previewLeft > wrapperOffsetLeft + fullWidth - width + 20
++            ? wrapperOffsetLeft + fullWidth - width + 20
+             : previewLeft
+ 
+       preview.style.left = `${previewLeftOffset}px`
+@@ -56,12 +63,12 @@
+ 
+         computePosition(col, yHandle, {
+           placement: direction === 'left' ? 'left' : 'right',
+-          middleware: [offset(direction === 'left' ? -1 * yHandleWidth : 0)],
++          middleware: [offset(direction === 'left' ? (-1 * yHandleWidth) / zoom : 0)],
+         })
+           .then(({ x }) => {
+             yHandle.dataset.show = 'true'
+             Object.assign(yHandle.style, {
+-              height: `${contentBoundary.height}px`,
++              height: `${contentBoundary.height / zoom}px`,
+               left: `${x}px`,
+               top: `${wrapperOffsetTop}px`,
+             })
+@@ -69,20 +76,21 @@
+           .catch(console.error)
+       }
+     } else if (info.type === 'row') {
+-      const height = dom.row.getBoundingClientRect().height
+-      const { top, height: fullHeight } = contentRoot.getBoundingClientRect()
++      const height = dom.row.getBoundingClientRect().height / zoom
++      const { top, height: scaledFullHeight } = contentRoot.getBoundingClientRect()
++      const fullHeight = scaledFullHeight / zoom
+ 
+-      const topGap = wrapperOffsetTop - top
+-      const previewTop = e.clientY + topGap - height / 2
++      const pointerTop = wrapperOffsetTop + (e.clientY - top) / zoom
++      const previewTop = pointerTop - height / 2
+ 
+       const [_, startY] = info.startCoords
+       const direction = startY < e.clientY ? 'down' : 'up'
+ 
+       const previewTopOffset =
+-        previewTop < top + topGap - 20
+-          ? top + topGap - 20
+-          : previewTop > top + fullHeight + topGap - height + 20
+-            ? top + fullHeight + topGap - height + 20
++        previewTop < wrapperOffsetTop - 20
++          ? wrapperOffsetTop - 20
++          : previewTop > wrapperOffsetTop + fullHeight - height + 20
++            ? wrapperOffsetTop + fullHeight - height + 20
+             : previewTop
+ 
+       preview.style.top = `${previewTopOffset}px`
+@@ -97,12 +105,12 @@
+ 
+         computePosition(row, xHandle, {
+           placement: direction === 'up' ? 'top' : 'bottom',
+-          middleware: [offset(direction === 'up' ? -1 * xHandleHeight : 0)],
++          middleware: [offset(direction === 'up' ? (-1 * xHandleHeight) / zoom : 0)],
+         })
+           .then(({ y }) => {
+             xHandle.dataset.show = 'true'
+             Object.assign(xHandle.style, {
+-              width: `${contentBoundary.width}px`,
++              width: `${contentBoundary.width / zoom}px`,
+               top: `${y}px`,
+             })
+           })
+--- a/src/table-block/view/pointer.ts
++++ b/src/table-block/view/pointer.ts
+@@ -1,6 +1,5 @@
+ import type { EditorView } from '@milkdown/prose/view'
+ 
+-import { computePosition, offset } from '@floating-ui/dom'
+ import { throttle } from 'lodash-es'
+ 
+ import type { Refs } from './types'
+@@ -25,14 +24,11 @@
+       colHandleRef,
+       rowHandleRef,
+       hoverIndex,
+-      lineHoverIndex,
+     } = refs
+     const yHandle = yLineHandleRef.value
+     if (!yHandle) return
+     const xHandle = xLineHandleRef.value
+     if (!xHandle) return
+-    const content = contentWrapperRef.value
+-    if (!content) return
+     const rowHandle = rowHandleRef.value
+     if (!rowHandle) return
+     const colHandle = colHandleRef.value
+@@ -44,78 +40,13 @@
+     const dom = getRelatedDOM(contentWrapperRef, index)
+     if (!dom) return
+ 
+-    const [rowIndex, colIndex] = index
+-    const boundary = dom.col.getBoundingClientRect()
+-    const closeToBoundaryLeft = Math.abs(e.clientX - boundary.left) < 8
+-    const closeToBoundaryRight = Math.abs(boundary.right - e.clientX) < 8
+-    const closeToBoundaryTop = Math.abs(e.clientY - boundary.top) < 8
+-    const closeToBoundaryBottom = Math.abs(boundary.bottom - e.clientY) < 8
+-
+-    const closeToBoundary =
+-      closeToBoundaryLeft ||
+-      closeToBoundaryRight ||
+-      closeToBoundaryTop ||
+-      closeToBoundaryBottom
+-
+     const rowButtonGroup = rowHandle.querySelector<HTMLElement>('.button-group')
+     const colButtonGroup = colHandle.querySelector<HTMLElement>('.button-group')
+     if (rowButtonGroup) rowButtonGroup.dataset.show = 'false'
+     if (colButtonGroup) colButtonGroup.dataset.show = 'false'
+ 
+-    if (closeToBoundary) {
+-      const contentBoundary = content.getBoundingClientRect()
+-      rowHandle.dataset.show = 'false'
+-      colHandle.dataset.show = 'false'
+-      xHandle.dataset.displayType = 'tool'
+-      yHandle.dataset.displayType = 'tool'
+-
+-      const yHandleWidth = yHandle.getBoundingClientRect().width
+-      const xHandleHeight = xHandle.getBoundingClientRect().height
+-
+-      // display vertical line handle
+-      if (closeToBoundaryLeft || closeToBoundaryRight) {
+-        lineHoverIndex.value![1] = closeToBoundaryLeft ? colIndex : colIndex + 1
+-        computePosition(dom.col, yHandle, {
+-          placement: closeToBoundaryLeft ? 'left' : 'right',
+-          middleware: [offset(closeToBoundaryLeft ? -1 * yHandleWidth : 0)],
+-        })
+-          .then(({ x }) => {
+-            yHandle.dataset.show = 'true'
+-            Object.assign(yHandle.style, {
+-              height: `${contentBoundary.height}px`,
+-              left: `${x}px`,
+-            })
+-          })
+-          .catch(console.error)
+-      } else {
+-        yHandle.dataset.show = 'false'
+-      }
+-
+-      // display horizontal line handle
+-      // won't display if the row is the header row
+-      if (index[0] !== 0 && (closeToBoundaryTop || closeToBoundaryBottom)) {
+-        lineHoverIndex.value![0] = closeToBoundaryTop ? rowIndex : rowIndex + 1
+-        computePosition(dom.row, xHandle, {
+-          placement: closeToBoundaryTop ? 'top' : 'bottom',
+-          middleware: [offset(closeToBoundaryTop ? -1 * xHandleHeight : 0)],
+-        })
+-          .then(({ y }) => {
+-            xHandle.dataset.show = 'true'
+-            Object.assign(xHandle.style, {
+-              width: `${contentBoundary.width}px`,
+-              top: `${y}px`,
+-            })
+-          })
+-          .catch(console.error)
+-      } else {
+-        xHandle.dataset.show = 'false'
+-      }
+-
+-      return
+-    }
+-
+-    lineHoverIndex.value = [-1, -1]
+-
++    // YAZ-3800 (2D): no "+" insert line at a cell edge (insert is in the handle menus). The two
++    // lines are only the drop line of a row or column drag (`drag-over-handler.ts`).
+     yHandle.dataset.show = 'false'
+     xHandle.dataset.show = 'false'
+     rowHandle.dataset.show = 'true'
+@@ -154,12 +85,29 @@
+   }
+ }
+ 
++// YAZ-4170: the app sends this on the table block when it moves a pinned header row (`tableFreeze.ts`
++// in the app has its own copy of the name): the handles follow it.
++export const TABLE_HANDLE_PLACE = 'milkdown-table-handle-place'
++
+ export function usePointerHandlers(refs: Refs, view?: EditorView) {
+-  const pointerMove = createPointerMoveHandler(refs, view)
++  const move = createPointerMoveHandler(refs, view)
+   const pointerLeave = createPointerLeaveHandler(refs)
++  // YAZ-4169: the handles sit in the note's coordinates (their containing block is `.ProseMirror`),
++  // outside the block's sideways scroll. A scroll moves the cells under a still pointer and sends no
++  // pointer move, so the handles stayed over another column. `pointerReplay` (the block's `scroll`)
++  // runs the last pointer move again while the handles show: they go to the cell now under the pointer.
++  let last: PointerEvent | undefined
++  const pointerMove = (e: PointerEvent) => {
++    last = e
++    move(e)
++  }
++  const pointerReplay = () => {
++    if (last && refs.colHandleRef.value?.dataset.show === 'true') move(last)
++  }
+ 
+   return {
+     pointerMove,
+     pointerLeave,
++    pointerReplay,
+   }
+ }
+--- a/src/table-block/view/view.ts
++++ b/src/table-block/view/view.ts
+@@ -8,9 +8,7 @@
+ } from '@milkdown/prose/view'
+ 
+ import { tableSchema } from '@milkdown/preset-gfm'
+-import { findParent } from '@milkdown/prose'
+-import { NodeSelection, TextSelection } from '@milkdown/prose/state'
+-import { CellSelection } from '@milkdown/prose/tables'
++import { updateColumnsOnResize } from '@milkdown/prose/tables'
+ import { $view } from '@milkdown/utils'
+ import { createApp, shallowRef, type App, type ShallowRef } from 'vue'
+ 
+@@ -22,6 +20,7 @@
+   dom: HTMLElement
+   contentDOM: HTMLElement
+   app: App
++  #colgroup: HTMLElement
+ 
+   nodeRef: ShallowRef<Node>
+ 
+@@ -38,6 +37,10 @@
+     this.contentDOM = contentDOM
+     contentDOM.setAttribute('data-content-dom', 'true')
+     contentDOM.classList.add('content-dom')
++    // YAZ-3696 D2: the column widths (`colwidth`). It must be the table's first child:
++    // `columnResizing` writes the widths there while a column edge drags.
++    const colgroup = document.createElement('colgroup')
++    this.#colgroup = colgroup
+     this.nodeRef = shallowRef(node)
+ 
+     const app = createApp(TableBlock, {
+@@ -46,7 +49,9 @@
+       getPos,
+       config: ctx.get(tableBlockConfig.key),
+       onMount: (div: Element) => {
++        div.appendChild(colgroup)
+         div.appendChild(contentDOM)
++        this.#updateColumns()
+       },
+       node: this.nodeRef,
+     })
+@@ -59,56 +64,30 @@
+   update(node: Node) {
+     if (node.type !== this.node.type) return false
+ 
++    // YAZ-3696 B4: an unchanged node (a decoration change: fold, line numbers) keeps the view.
++    // `false` here made ProseMirror rebuild the whole Vue table on each decoration change.
+     if (node.sameMarkup(this.node) && node.content.eq(this.node.content))
+-      return false
++      return true
+ 
+     this.node = node
+     this.nodeRef.value = node
++    this.#updateColumns()
+ 
+     return true
+   }
+ 
+-  #handleClick(event: PointerEvent) {
+-    const view = this.view
+-    if (!view.editable) return false
+-
+-    const { state, dispatch } = view
+-    const pos = view.posAtCoords({ left: event.clientX, top: event.clientY })
+-
+-    if (!pos) return false
+-
+-    const $pos = state.doc.resolve(pos.inside)
+-    const node = findParent(
+-      (node) =>
+-        node.type.name === 'table_cell' || node.type.name === 'table_header'
+-    )($pos)
+-
+-    if (!node) return false
+-
+-    // if the selection is a text selection, and the current node is the same as the node, return false
+-    if (state.selection instanceof TextSelection) {
+-      const currentNode = findParent(
+-        (node) =>
+-          node.type.name === 'table_cell' || node.type.name === 'table_header'
+-      )(state.selection.$from)
+-      if (currentNode?.node === node.node) return false
+-    }
+-
+-    const { from } = node
+-
+-    const selection = NodeSelection.create(state.doc, from + 1)
+-    if (state.selection.eq(selection)) return false
+-
+-    if (state.selection instanceof CellSelection) {
+-      setTimeout(() => {
+-        dispatch(state.tr.setSelection(selection).scrollIntoView())
+-      }, 20)
+-    } else {
+-      requestAnimationFrame(() => {
+-        dispatch(state.tr.setSelection(selection).scrollIntoView())
+-      })
+-    }
+-    return true
++  // The `prosemirror-tables` rule (as in its own `TableView`), so the table looks the same during
++  // and after a drag. 100 is `columnResizing`'s `defaultCellMinWidth`. A table with no width keeps
++  // its old look: the full width and no minimum width.
++  #updateColumns() {
++    const table = this.contentDOM.parentElement
++    if (!table) return
++    updateColumnsOnResize(this.node, this.#colgroup, table, 100)
++    const widths = Array.from(
++      this.#colgroup.children,
++      (col) => (col as HTMLElement).style.width
++    )
++    if (!widths.some(Boolean)) table.style.minWidth = ''
+   }
+ 
+   stopEvent(e: Event) {
+@@ -116,15 +95,9 @@
+ 
+     if (e.type === 'mousedown' || e.type === 'pointerdown') {
+       if (e.target instanceof Element && e.target.closest('button')) return true
+-
+-      const target = e.target
+-      if (
+-        target instanceof HTMLElement &&
+-        (target.closest('th') || target.closest('td'))
+-      ) {
+-        const event = e as PointerEvent
+-        return this.#handleClick(event)
+-      }
++      // YAZ-3696 B2: a mousedown in a cell goes to ProseMirror, so `tableEditing` can start a
++      // cell selection drag. A plain click puts the caret in the cell (the old `#handleClick`
++      // selected the cell paragraph as a node instead).
+     }
+ 
+     return false
+--- a/src/table-block/view/component.tsx
++++ b/src/table-block/view/component.tsx
+@@ -8,6 +8,7 @@
+   type VNodeRef,
+   h,
+   onMounted,
++  onUnmounted,
+   type Ref,
+ } from 'vue'
+ 
+@@ -18,7 +19,7 @@
+ import { keepAlive } from '../../__internal__/keep-alive'
+ import { useDragHandlers } from './drag'
+ import { useOperation } from './operation'
+-import { usePointerHandlers } from './pointer'
++import { TABLE_HANDLE_PLACE, usePointerHandlers } from './pointer'
+ import { recoveryStateBetweenUpdate } from './utils'
+ 
+ keepAlive(h)
+@@ -77,7 +78,6 @@
+     const tableWrapperRef = ref<HTMLDivElement>()
+     const dragPreviewRef = ref<HTMLDivElement>()
+     const hoverIndex = ref<CellIndex>([0, 0])
+-    const lineHoverIndex = ref<CellIndex>([-1, -1])
+     const dragInfo = ref<DragInfo>()
+ 
+     const refs: Refs = {
+@@ -89,28 +89,45 @@
+       colHandleRef,
+       rowHandleRef,
+       hoverIndex,
+-      lineHoverIndex,
+       dragInfo,
+     }
+ 
+-    const { pointerLeave, pointerMove } = usePointerHandlers(refs, view)
++    const { pointerLeave, pointerMove, pointerReplay } = usePointerHandlers(
++      refs,
++      view
++    )
+     const { dragRow, dragCol } = useDragHandlers(refs, ctx, getPos)
+-    const {
+-      onAddRow,
+-      onAddCol,
+-      selectCol,
+-      selectRow,
+-      deleteSelected,
+-      onAlign,
+-    } = useOperation(refs, ctx, getPos)
++    const { selectCol, selectRow } = useOperation(refs, ctx, getPos)
++    // YAZ-3801, YAZ-3820: a right-click on a handle does what a click does (it selects, then asks
++    // the app for its table menu), not the note's own right-click. Its mousedown (a ⌃-click is a
++    // right-click on macOS) stays off the editor, so the editor does not move the selection.
++    const contextMenu = (select: (e: MouseEvent) => void) => (e: MouseEvent) => {
++      e.preventDefault()
++      e.stopPropagation()
++      select(e)
++    }
++    const rightDown = (e: MouseEvent) => {
++      if (e.button !== 0 || e.ctrlKey) e.stopPropagation()
++    }
+ 
++    // YAZ-4169: the block (the node view's DOM) is the sideways scroll box. Its scroll places the
++    // shown handles again (`pointerReplay`), as does a move of a pinned header row (YAZ-4170).
++    let scroller: Element | null | undefined
+     onMounted(() => {
++      scroller = tableWrapperRef.value?.closest('.milkdown-table-block')
++      scroller?.addEventListener('scroll', pointerReplay, { passive: true })
++      scroller?.addEventListener(TABLE_HANDLE_PLACE, pointerReplay)
+       requestAnimationFrame(() => {
+         // This is a wordaround to keep the popover open when click the select col/row button
+         if (view.editable) recoveryStateBetweenUpdate(refs, view, node.value)
+       })
+     })
+ 
++    onUnmounted(() => {
++      scroller?.removeEventListener('scroll', pointerReplay)
++      scroller?.removeEventListener(TABLE_HANDLE_PLACE, pointerReplay)
++    })
++
+     return () => {
+       return (
+         <div
+@@ -128,29 +145,13 @@
+             class="handle cell-handle"
+             onDragstart={dragCol}
+             onClick={selectCol}
++            onContextmenu={contextMenu(selectCol)}
++            onMousedown={rightDown}
+             onPointerdown={(e: PointerEvent) => e.stopPropagation()}
+             onPointermove={(e: PointerEvent) => e.stopPropagation()}
+             ref={colHandleRef}
+           >
+             <Icon icon={config.renderButton('col_drag_handle')} />
+-            <div
+-              data-show="false"
+-              class="button-group"
+-              onPointermove={(e: PointerEvent) => e.stopPropagation()}
+-            >
+-              <button type="button" onPointerdown={onAlign('left')}>
+-                <Icon icon={config.renderButton('align_col_left')} />
+-              </button>
+-              <button type="button" onPointerdown={onAlign('center')}>
+-                <Icon icon={config.renderButton('align_col_center')} />
+-              </button>
+-              <button type="button" onPointerdown={onAlign('right')}>
+-                <Icon icon={config.renderButton('align_col_right')} />
+-              </button>
+-              <button type="button" onPointerdown={deleteSelected}>
+-                <Icon icon={config.renderButton('delete_col')} />
+-              </button>
+-            </div>
+           </div>
+           <div
+             data-show="false"
+@@ -160,20 +161,13 @@
+             class="handle cell-handle"
+             onDragstart={dragRow}
+             onClick={selectRow}
++            onContextmenu={contextMenu(selectRow)}
++            onMousedown={rightDown}
+             onPointerdown={(e: PointerEvent) => e.stopPropagation()}
+             onPointermove={(e: PointerEvent) => e.stopPropagation()}
+             ref={rowHandleRef}
+           >
+             <Icon icon={config.renderButton('row_drag_handle')} />
+-            <div
+-              data-show="false"
+-              class="button-group"
+-              onPointermove={(e: PointerEvent) => e.stopPropagation()}
+-            >
+-              <button type="button" onPointerdown={deleteSelected}>
+-                <Icon icon={config.renderButton('delete_row')} />
+-              </button>
+-            </div>
+           </div>
+           <div class="table-wrapper" ref={tableWrapperRef}>
+             <div
+@@ -186,32 +180,25 @@
+                 <tbody></tbody>
+               </table>
+             </div>
++            {/* YAZ-3800 (2D): the drop lines of a row or column drag. The "+" insert buttons are gone. */}
+             <div
+               data-show="false"
+               contenteditable="false"
+-              data-display-type="tool"
++              data-display-type="indicator"
+               data-role="x-line-drag-handle"
+               class="handle line-handle"
+               onPointermove={(e: PointerEvent) => e.stopPropagation()}
+               ref={xLineHandleRef}
+-            >
+-              <button type="button" onClick={onAddRow} class="add-button">
+-                <Icon icon={config.renderButton('add_row')} />
+-              </button>
+-            </div>
++            />
+             <div
+               data-show="false"
+               contenteditable="false"
+-              data-display-type="tool"
++              data-display-type="indicator"
+               data-role="y-line-drag-handle"
+               class="handle line-handle"
+               onPointermove={(e: PointerEvent) => e.stopPropagation()}
+               ref={yLineHandleRef}
+-            >
+-              <button type="button" onClick={onAddCol} class="add-button">
+-                <Icon icon={config.renderButton('add_col')} />
+-              </button>
+-            </div>
++            />
+             <table ref={contentWrapperFunctionRef} class="children"></table>
+           </div>
+         </div>
+--- a/src/table-block/view/operation.ts
++++ b/src/table-block/view/operation.ts
+@@ -1,148 +1,104 @@
+ import type { Ctx } from '@milkdown/ctx'
+ 
+ import { commandsCtx, editorViewCtx } from '@milkdown/core'
+-import {
+-  addColAfterCommand,
+-  addColBeforeCommand,
+-  addRowAfterCommand,
+-  addRowBeforeCommand,
+-  deleteSelectedCellsCommand,
+-  selectColCommand,
+-  selectRowCommand,
+-  setAlignCommand,
+-} from '@milkdown/preset-gfm'
++import { selectColCommand, selectRowCommand } from '@milkdown/preset-gfm'
++import { CellSelection, TableMap, selectedRect } from '@milkdown/prose/tables'
+ 
+ import type { Refs } from './types'
+ 
++/**
++ * YAZ-3820: a handle click or right-click asks the app for its table menu with this event, sent
++ * on the handle (it bubbles to the editor's DOM). The block has no menu of its own: the app's note
++ * menu opens at `x`, `y`, as on a right-click in the cell at `pos` (a cell of the handle's
++ * column in row 1, or of its row in column A), on the cells the click selected.
++ */
++export const TABLE_HANDLE_MENU = 'milkdown-table-handle-menu'
++export interface TableHandleMenuDetail {
++  x: number
++  y: number
++  pos: number
++}
++
+ export function useOperation(
+   refs: Refs,
+   ctx?: Ctx,
+   getPos?: () => number | undefined
+ ) {
+-  const {
+-    xLineHandleRef,
+-    contentWrapperRef,
+-    colHandleRef,
+-    rowHandleRef,
+-    hoverIndex,
+-    lineHoverIndex,
+-  } = refs
++  const { colHandleRef, rowHandleRef, hoverIndex } = refs
+ 
+-  const onAddRow = () => {
++  /**
++   * YAZ-3801: what a handle click (left or right) selects. A selection of whole columns (rows)
++   * that holds the hovered one stays, so the menu acts on all of them; a row selection stays only
++   * without the header row. Shift grows the selection to the hovered column (row), as in Sheets.
++   * Else the hovered column (row) alone. Then the app's menu opens (YAZ-3820); the header row has
++   * no row menu.
++   */
++  const select = (kind: 'col' | 'row', e: MouseEvent) => {
+     if (!ctx) return
+-    const xHandle = xLineHandleRef.value
+-    if (!xHandle) return
+-
+-    const [rowIndex] = lineHoverIndex.value!
+-    if (rowIndex < 0) return
+-
+-    if (!ctx.get(editorViewCtx).editable) return
+-
+-    const rows = Array.from(
+-      contentWrapperRef.value?.querySelectorAll('tr') ?? []
+-    )
+-    const commands = ctx.get(commandsCtx)
++    const view = ctx.get(editorViewCtx)
++    // YAZ-3696 R3: a read-only note opens no menu.
++    if (!view.editable) return
++    const [rowIndex, colIndex] = hoverIndex.value!
+     const pos = (getPos?.() ?? 0) + 1
+-    if (rows.length === rowIndex) {
+-      commands.call(selectRowCommand.key, { pos, index: rowIndex - 1 })
+-      commands.call(addRowAfterCommand.key)
+-    } else {
+-      commands.call(selectRowCommand.key, { pos, index: rowIndex })
+-      commands.call(addRowBeforeCommand.key)
++    const { selection } = view.state
++    const own =
++      selection instanceof CellSelection &&
++      selection.$anchorCell.start(-1) === pos
++    const rect = own ? selectedRect(view.state) : undefined
++    const keep =
++      own &&
++      rect &&
++      (kind === 'col'
++        ? selection.isColSelection() &&
++          rect.left <= colIndex &&
++          colIndex < rect.right
++        : selection.isRowSelection() &&
++          rect.top > 0 &&
++          rect.top <= rowIndex &&
++          rowIndex < rect.bottom)
++    if (own && rect && e.shiftKey) {
++      const index = kind === 'col' ? colIndex : rowIndex
++      const $head = view.state.doc.resolve(
++        pos +
++          rect.map.positionAt(
++            kind === 'col' ? 0 : index,
++            kind === 'col' ? index : 0,
++            rect.table
++          )
++      )
++      const grown =
++        kind === 'col'
++          ? CellSelection.colSelection(selection.$anchorCell, $head)
++          : CellSelection.rowSelection(selection.$anchorCell, $head)
++      view.dispatch(view.state.tr.setSelection(grown))
++    } else if (!keep) {
++      ctx
++        .get(commandsCtx)
++        .call(kind === 'col' ? selectColCommand.key : selectRowCommand.key, {
++          pos,
++          index: kind === 'col' ? colIndex : rowIndex,
++        })
+     }
+-
+-    commands.call(selectRowCommand.key, { pos, index: rowIndex })
+-    xHandle.dataset.show = 'false'
+-  }
+-
+-  const onAddCol = () => {
+-    if (!ctx) return
+-    const xHandle = xLineHandleRef.value
+-    if (!xHandle) return
+-
+-    const [_, colIndex] = lineHoverIndex.value!
+-    if (colIndex < 0) return
+-
+-    if (!ctx.get(editorViewCtx).editable) return
+-
+-    const cols = Array.from(
+-      contentWrapperRef.value?.querySelector('tr')?.children ?? []
+-    )
+-    const commands = ctx.get(commandsCtx)
+-
+-    const pos = (getPos?.() ?? 0) + 1
+-    if (cols.length === colIndex) {
+-      commands.call(selectColCommand.key, { pos, index: colIndex - 1 })
+-      commands.call(addColAfterCommand.key)
+-    } else {
+-      commands.call(selectColCommand.key, { pos, index: colIndex })
+-      commands.call(addColBeforeCommand.key)
++    const table = view.state.doc.nodeAt(pos - 1)
++    if (!table || (kind === 'row' && rowIndex === 0)) return
++    const detail: TableHandleMenuDetail = {
++      x: e.clientX,
++      y: e.clientY,
++      pos:
++        pos +
++        TableMap.get(table).positionAt(
++          kind === 'col' ? 0 : rowIndex,
++          kind === 'col' ? colIndex : 0,
++          table
++        ),
+     }
+-
+-    commands.call(selectColCommand.key, { pos, index: colIndex })
++    ;(kind === 'col' ? colHandleRef : rowHandleRef).value?.dispatchEvent(
++      new CustomEvent(TABLE_HANDLE_MENU, { bubbles: true, detail })
++    )
+   }
+ 
+-  const selectCol = () => {
+-    if (!ctx) return
+-    const [_, colIndex] = hoverIndex.value!
+-    const commands = ctx.get(commandsCtx)
+-    const pos = (getPos?.() ?? 0) + 1
+-    commands.call(selectColCommand.key, { pos, index: colIndex })
+-    const buttonGroup =
+-      colHandleRef.value?.querySelector<HTMLElement>('.button-group')
+-    if (buttonGroup)
+-      buttonGroup.dataset.show =
+-        buttonGroup.dataset.show === 'true' ? 'false' : 'true'
+-  }
+-
+-  const selectRow = () => {
+-    if (!ctx) return
+-    const [rowIndex, _] = hoverIndex.value!
+-    const commands = ctx.get(commandsCtx)
+-    const pos = (getPos?.() ?? 0) + 1
+-    commands.call(selectRowCommand.key, { pos, index: rowIndex })
+-    const buttonGroup =
+-      rowHandleRef.value?.querySelector<HTMLElement>('.button-group')
+-    if (buttonGroup && rowIndex > 0)
+-      buttonGroup.dataset.show =
+-        buttonGroup.dataset.show === 'true' ? 'false' : 'true'
+-  }
+-
+-  const deleteSelected = (e: PointerEvent) => {
+-    if (!ctx) return
+-
+-    if (!ctx.get(editorViewCtx).editable) return
+-
+-    e.preventDefault()
+-    e.stopPropagation()
+-    const commands = ctx.get(commandsCtx)
+-    commands.call(deleteSelectedCellsCommand.key)
+-    requestAnimationFrame(() => {
+-      ctx.get(editorViewCtx).focus()
+-    })
+-  }
+-
+-  const onAlign =
+-    (direction: 'left' | 'center' | 'right') => (e: PointerEvent) => {
+-      if (!ctx) return
+-
+-      if (!ctx.get(editorViewCtx).editable) return
+-
+-      e.preventDefault()
+-      e.stopPropagation()
+-      const commands = ctx.get(commandsCtx)
+-      commands.call(setAlignCommand.key, direction)
+-      requestAnimationFrame(() => {
+-        ctx.get(editorViewCtx).focus()
+-      })
+-    }
+-
+   return {
+-    onAddRow,
+-    onAddCol,
+-    selectCol,
+-    selectRow,
+-    deleteSelected,
+-    onAlign,
++    selectCol: (e: MouseEvent) => select('col', e),
++    selectRow: (e: MouseEvent) => select('row', e),
+   }
+ }
+--- a/src/table-block/view/types.ts
++++ b/src/table-block/view/types.ts
+@@ -30,6 +30,5 @@
+   colHandleRef: Ref<HTMLDivElement | undefined>
+   rowHandleRef: Ref<HTMLDivElement | undefined>
+   hoverIndex: Ref<CellIndex>
+-  lineHoverIndex: Ref<CellIndex>
+   dragInfo: Ref<DragInfo | undefined>
+ }
+--- a/src/table-block/view/utils.ts
++++ b/src/table-block/view/utils.ts
+@@ -2,7 +2,7 @@
+ import type { EditorView } from '@milkdown/prose/view'
+ import type { Ref } from 'vue'
+ 
+-import { computePosition } from '@floating-ui/dom'
++import { computePosition, offset } from '@floating-ui/dom'
+ import { findParent } from '@milkdown/prose'
+ import { CellSelection, findTable } from '@milkdown/prose/tables'
+ 
+@@ -130,6 +130,20 @@
+   }
+ }
+ 
++// YAZ-4169: the part of a cell (a row, YAZ-4170) that the table block's sideways scroll shows. The handles sit in the
++// note's coordinates (their containing block is `.ProseMirror`), outside that scroll, so the block does
++// not clip them: a handle centred on a column that was partly scrolled out showed beside the table.
++function visibleRect(element: Element, content?: HTMLElement): DOMRect {
++  const rect = element.getBoundingClientRect()
++  const box = content?.closest('.milkdown-table-block')?.getBoundingClientRect()
++  if (!box) return rect
++  const left = Math.max(rect.left, box.left)
++  const right = Math.min(rect.right, box.right)
++  return right > left
++    ? new DOMRect(left, rect.top, right - left, rect.height)
++    : rect
++}
++
+ interface ComputeHandlePositionByIndexProps {
+   refs: Refs
+   index: CellIndex
+@@ -153,7 +167,25 @@
+   const { headerCol: col } = dom
+   colHandle.dataset.show = 'true'
+   if (before) before(colHandle)
+-  computePosition(col, colHandle, { placement: 'top' })
++  const content = contentWrapperRef.value
++  const reference = {
++    getBoundingClientRect: () => visibleRect(col, content),
++    contextElement: col,
++  }
++  // YAZ-4170: a frozen header row pinned at the note's top (the app moves it down) has its top below
++  // the table's. Above it is off the note, so the handle goes half its height lower (Crepe's CSS moves
++  // it down by the other half): its top edge is the header's top edge.
++  const header = col.parentElement
++  const pinned =
++    !!header &&
++    !!content &&
++    header.getBoundingClientRect().top > content.getBoundingClientRect().top + 1
++  computePosition(reference, colHandle, {
++    placement: 'top',
++    middleware: pinned
++      ? [offset(({ rects }) => -rects.floating.height / 2)]
++      : [],
++  })
+     .then(({ x, y }) => {
+       Object.assign(colHandle.style, {
+         left: `${x}px`,
+@@ -180,7 +212,14 @@
+   const { row } = dom
+   rowHandle.dataset.show = 'true'
+   if (before) before(rowHandle)
+-  computePosition(row, rowHandle, { placement: 'left' })
++  // YAZ-4170: the part of the row that the block shows. In a sideways scroll the row's start is
++  // scrolled out, and the handle went off the screen, also beside a frozen column A, which stays.
++  const content = contentWrapperRef.value
++  const reference = {
++    getBoundingClientRect: () => visibleRect(row, content),
++    contextElement: row,
++  }
++  computePosition(reference, rowHandle, { placement: 'left' })
+     .then(({ x, y }) => {
+       Object.assign(rowHandle.style, {
+         left: `${x}px`,
+--- a/lib/table-block/index.js
++++ b/lib/table-block/index.js
+@@ -1,8 +1,7 @@
+ import { $ctx, $view } from '@milkdown/utils';
+-import { selectColCommand, moveColCommand, selectRowCommand, moveRowCommand, setAlignCommand, deleteSelectedCellsCommand, addColAfterCommand, addColBeforeCommand, addRowAfterCommand, addRowBeforeCommand, tableSchema } from '@milkdown/preset-gfm';
++import { selectColCommand, moveColCommand, selectRowCommand, moveRowCommand, tableSchema } from '@milkdown/preset-gfm';
+ import { findParent } from '@milkdown/prose';
+-import { TextSelection, NodeSelection } from '@milkdown/prose/state';
+-import { CellSelection, findTable } from '@milkdown/prose/tables';
++import { CellSelection, findTable, TableMap, selectedRect, updateColumnsOnResize } from '@milkdown/prose/tables';
+ import { h, onMounted, onUnmounted, defineComponent, ref, shallowRef, createApp } from 'vue';
+ import clsx from 'clsx';
+ import DOMPurify from 'dompurify';
+@@ -155,10 +154,16 @@
+   return context;
+ }
+ 
++function getEffectiveCSSZoom(element) {
++  const zoom = element.currentCSSZoom;
++  return Number.isFinite(zoom) && zoom > 0 ? zoom : 1;
++}
++
+ function clearPreview(previewRoot) {
+   while (previewRoot.firstChild) previewRoot.removeChild(previewRoot.firstChild);
+ }
+ function renderPreview(axis, preview, previewRoot, tableContent, index) {
++  const zoom = getEffectiveCSSZoom(tableContent);
+   const { width: tableWidth, height: tableHeight } = tableContent.querySelector("tbody").getBoundingClientRect();
+   if (axis === "y") {
+     const rows = tableContent.querySelectorAll("tr");
+@@ -167,8 +172,8 @@
+     previewRoot.appendChild(row.cloneNode(true));
+     const height = row.getBoundingClientRect().height;
+     Object.assign(preview.style, {
+-      width: `${tableWidth}px`,
+-      height: `${height}px`
++      width: `${tableWidth / zoom}px`,
++      height: `${height / zoom}px`
+     });
+     preview.dataset.show = "true";
+     return;
+@@ -186,8 +191,8 @@
+       previewRoot.appendChild(tr);
+     });
+     Object.assign(preview.style, {
+-      width: `${width}px`,
+-      height: `${tableHeight}px`
++      width: `${width / zoom}px`,
++      height: `${tableHeight / zoom}px`
+     });
+     preview.dataset.show = "true";
+     return;
+@@ -347,6 +352,15 @@
+     });
+   }
+ }
++function visibleRect(element, content) {
++  var _a;
++  const rect = element.getBoundingClientRect();
++  const box = (_a = content == null ? void 0 : content.closest(".milkdown-table-block")) == null ? void 0 : _a.getBoundingClientRect();
++  if (!box) return rect;
++  const left = Math.max(rect.left, box.left);
++  const right = Math.min(rect.right, box.right);
++  return right > left ? new DOMRect(left, rect.top, right - left, rect.height) : rect;
++}
+ function computeColHandlePositionByIndex({
+   refs,
+   index,
+@@ -362,7 +376,17 @@
+   const { headerCol: col } = dom;
+   colHandle.dataset.show = "true";
+   if (before) before(colHandle);
+-  computePosition(col, colHandle, { placement: "top" }).then(({ x, y }) => {
++  const content = contentWrapperRef.value;
++  const reference = {
++    getBoundingClientRect: () => visibleRect(col, content),
++    contextElement: col
++  };
++  const header = col.parentElement;
++  const pinned = !!header && !!content && header.getBoundingClientRect().top > content.getBoundingClientRect().top + 1;
++  computePosition(reference, colHandle, {
++    placement: "top",
++    middleware: pinned ? [offset(({ rects }) => -rects.floating.height / 2)] : []
++  }).then(({ x, y }) => {
+     Object.assign(colHandle.style, {
+       left: `${x}px`,
+       top: `${y}px`
+@@ -385,7 +409,12 @@
+   const { row } = dom;
+   rowHandle.dataset.show = "true";
+   if (before) before(rowHandle);
+-  computePosition(row, rowHandle, { placement: "left" }).then(({ x, y }) => {
++  const content = contentWrapperRef.value;
++  const reference = {
++    getBoundingClientRect: () => visibleRect(row, content),
++    contextElement: row
++  };
++  computePosition(reference, rowHandle, { placement: "left" }).then(({ x, y }) => {
+     Object.assign(rowHandle.style, {
+       left: `${x}px`,
+       top: `${y}px`
+@@ -435,17 +464,19 @@
+     const info = dragInfo.value;
+     if (!info) return;
+     if (!contentRoot.offsetParent) return;
++    const zoom = getEffectiveCSSZoom(contentRoot);
+     const wrapperOffsetTop = contentRoot.offsetParent.offsetTop;
+     const wrapperOffsetLeft = contentRoot.offsetParent.offsetLeft;
+     if (info.type === "col") {
+-      const width = dom.col.getBoundingClientRect().width;
+-      const { left, width: fullWidth } = contentRoot.getBoundingClientRect();
+-      const leftGap = wrapperOffsetLeft - left;
+-      const previewLeft = e.clientX + leftGap - width / 2;
++      const width = dom.col.getBoundingClientRect().width / zoom;
++      const { left, width: scaledFullWidth } = contentRoot.getBoundingClientRect();
++      const fullWidth = scaledFullWidth / zoom;
++      const pointerLeft = wrapperOffsetLeft + (e.clientX - left) / zoom;
++      const previewLeft = pointerLeft - width / 2;
+       const [startX] = info.startCoords;
+       const direction = startX < e.clientX ? "right" : "left";
+       preview.style.top = `${wrapperOffsetTop}px`;
+-      const previewLeftOffset = previewLeft < left + leftGap - 20 ? left + leftGap - 20 : previewLeft > left + fullWidth + leftGap - width + 20 ? left + fullWidth + leftGap - width + 20 : previewLeft;
++      const previewLeftOffset = previewLeft < wrapperOffsetLeft - 20 ? wrapperOffsetLeft - 20 : previewLeft > wrapperOffsetLeft + fullWidth - width + 20 ? wrapperOffsetLeft + fullWidth - width + 20 : previewLeft;
+       preview.style.left = `${previewLeftOffset}px`;
+       const dragOverColumn = getDragOverColumn(contentRoot, e.clientX);
+       if (dragOverColumn) {
+@@ -455,24 +486,25 @@
+         info.endIndex = index;
+         computePosition(col, yHandle, {
+           placement: direction === "left" ? "left" : "right",
+-          middleware: [offset(direction === "left" ? -1 * yHandleWidth : 0)]
++          middleware: [offset(direction === "left" ? -1 * yHandleWidth / zoom : 0)]
+         }).then(({ x }) => {
+           yHandle.dataset.show = "true";
+           Object.assign(yHandle.style, {
+-            height: `${contentBoundary.height}px`,
++            height: `${contentBoundary.height / zoom}px`,
+             left: `${x}px`,
+             top: `${wrapperOffsetTop}px`
+           });
+         }).catch(console.error);
+       }
+     } else if (info.type === "row") {
+-      const height = dom.row.getBoundingClientRect().height;
+-      const { top, height: fullHeight } = contentRoot.getBoundingClientRect();
+-      const topGap = wrapperOffsetTop - top;
+-      const previewTop = e.clientY + topGap - height / 2;
++      const height = dom.row.getBoundingClientRect().height / zoom;
++      const { top, height: scaledFullHeight } = contentRoot.getBoundingClientRect();
++      const fullHeight = scaledFullHeight / zoom;
++      const pointerTop = wrapperOffsetTop + (e.clientY - top) / zoom;
++      const previewTop = pointerTop - height / 2;
+       const [_, startY] = info.startCoords;
+       const direction = startY < e.clientY ? "down" : "up";
+-      const previewTopOffset = previewTop < top + topGap - 20 ? top + topGap - 20 : previewTop > top + fullHeight + topGap - height + 20 ? top + fullHeight + topGap - height + 20 : previewTop;
++      const previewTopOffset = previewTop < wrapperOffsetTop - 20 ? wrapperOffsetTop - 20 : previewTop > wrapperOffsetTop + fullHeight - height + 20 ? wrapperOffsetTop + fullHeight - height + 20 : previewTop;
+       preview.style.top = `${previewTopOffset}px`;
+       preview.style.left = `${wrapperOffsetLeft}px`;
+       const dragOverRow = getDragOverRow(contentRoot, e.clientY);
+@@ -483,11 +515,11 @@
+         info.endIndex = index;
+         computePosition(row, xHandle, {
+           placement: direction === "up" ? "top" : "bottom",
+-          middleware: [offset(direction === "up" ? -1 * xHandleHeight : 0)]
++          middleware: [offset(direction === "up" ? -1 * xHandleHeight / zoom : 0)]
+         }).then(({ y }) => {
+           xHandle.dataset.show = "true";
+           Object.assign(xHandle.style, {
+-            width: `${contentBoundary.width}px`,
++            width: `${contentBoundary.width / zoom}px`,
+             top: `${y}px`
+           });
+         }).catch(console.error);
+@@ -578,111 +610,55 @@
+   };
+ }
+ 
++const TABLE_HANDLE_MENU = "milkdown-table-handle-menu";
+ function useOperation(refs, ctx, getPos) {
+-  const {
+-    xLineHandleRef,
+-    contentWrapperRef,
+-    colHandleRef,
+-    rowHandleRef,
+-    hoverIndex,
+-    lineHoverIndex
+-  } = refs;
+-  const onAddRow = () => {
+-    var _a, _b, _c;
+-    if (!ctx) return;
+-    const xHandle = xLineHandleRef.value;
+-    if (!xHandle) return;
+-    const [rowIndex] = lineHoverIndex.value;
+-    if (rowIndex < 0) return;
+-    if (!ctx.get(editorViewCtx).editable) return;
+-    const rows = Array.from(
+-      (_b = (_a = contentWrapperRef.value) == null ? void 0 : _a.querySelectorAll("tr")) != null ? _b : []
+-    );
+-    const commands = ctx.get(commandsCtx);
+-    const pos = ((_c = getPos == null ? void 0 : getPos()) != null ? _c : 0) + 1;
+-    if (rows.length === rowIndex) {
+-      commands.call(selectRowCommand.key, { pos, index: rowIndex - 1 });
+-      commands.call(addRowAfterCommand.key);
+-    } else {
+-      commands.call(selectRowCommand.key, { pos, index: rowIndex });
+-      commands.call(addRowBeforeCommand.key);
+-    }
+-    commands.call(selectRowCommand.key, { pos, index: rowIndex });
+-    xHandle.dataset.show = "false";
+-  };
+-  const onAddCol = () => {
+-    var _a, _b, _c, _d;
+-    if (!ctx) return;
+-    const xHandle = xLineHandleRef.value;
+-    if (!xHandle) return;
+-    const [_, colIndex] = lineHoverIndex.value;
+-    if (colIndex < 0) return;
+-    if (!ctx.get(editorViewCtx).editable) return;
+-    const cols = Array.from(
+-      (_c = (_b = (_a = contentWrapperRef.value) == null ? void 0 : _a.querySelector("tr")) == null ? void 0 : _b.children) != null ? _c : []
+-    );
+-    const commands = ctx.get(commandsCtx);
+-    const pos = ((_d = getPos == null ? void 0 : getPos()) != null ? _d : 0) + 1;
+-    if (cols.length === colIndex) {
+-      commands.call(selectColCommand.key, { pos, index: colIndex - 1 });
+-      commands.call(addColAfterCommand.key);
+-    } else {
+-      commands.call(selectColCommand.key, { pos, index: colIndex });
+-      commands.call(addColBeforeCommand.key);
+-    }
+-    commands.call(selectColCommand.key, { pos, index: colIndex });
+-  };
+-  const selectCol = () => {
++  const { colHandleRef, rowHandleRef, hoverIndex } = refs;
++  const select = (kind, e) => {
+     var _a, _b;
+     if (!ctx) return;
+-    const [_, colIndex] = hoverIndex.value;
+-    const commands = ctx.get(commandsCtx);
++    const view = ctx.get(editorViewCtx);
++    if (!view.editable) return;
++    const [rowIndex, colIndex] = hoverIndex.value;
+     const pos = ((_a = getPos == null ? void 0 : getPos()) != null ? _a : 0) + 1;
+-    commands.call(selectColCommand.key, { pos, index: colIndex });
+-    const buttonGroup = (_b = colHandleRef.value) == null ? void 0 : _b.querySelector(".button-group");
+-    if (buttonGroup)
+-      buttonGroup.dataset.show = buttonGroup.dataset.show === "true" ? "false" : "true";
++    const { selection } = view.state;
++    const own = selection instanceof CellSelection && selection.$anchorCell.start(-1) === pos;
++    const rect = own ? selectedRect(view.state) : void 0;
++    const keep = own && rect && (kind === "col" ? selection.isColSelection() && rect.left <= colIndex && colIndex < rect.right : selection.isRowSelection() && rect.top > 0 && rect.top <= rowIndex && rowIndex < rect.bottom);
++    if (own && rect && e.shiftKey) {
++      const index = kind === "col" ? colIndex : rowIndex;
++      const $head = view.state.doc.resolve(
++        pos + rect.map.positionAt(
++          kind === "col" ? 0 : index,
++          kind === "col" ? index : 0,
++          rect.table
++        )
++      );
++      const grown = kind === "col" ? CellSelection.colSelection(selection.$anchorCell, $head) : CellSelection.rowSelection(selection.$anchorCell, $head);
++      view.dispatch(view.state.tr.setSelection(grown));
++    } else if (!keep) {
++      ctx.get(commandsCtx).call(kind === "col" ? selectColCommand.key : selectRowCommand.key, {
++        pos,
++        index: kind === "col" ? colIndex : rowIndex
++      });
++    }
++    const table = view.state.doc.nodeAt(pos - 1);
++    if (!table || kind === "row" && rowIndex === 0) return;
++    const detail = {
++      x: e.clientX,
++      y: e.clientY,
++      pos: pos + TableMap.get(table).positionAt(
++        kind === "col" ? 0 : rowIndex,
++        kind === "col" ? colIndex : 0,
++        table
++      )
++    };
++    (_b = (kind === "col" ? colHandleRef : rowHandleRef).value) == null ? void 0 : _b.dispatchEvent(
++      new CustomEvent(TABLE_HANDLE_MENU, { bubbles: true, detail })
++    );
+   };
+-  const selectRow = () => {
+-    var _a, _b;
+-    if (!ctx) return;
+-    const [rowIndex, _] = hoverIndex.value;
+-    const commands = ctx.get(commandsCtx);
+-    const pos = ((_a = getPos == null ? void 0 : getPos()) != null ? _a : 0) + 1;
+-    commands.call(selectRowCommand.key, { pos, index: rowIndex });
+-    const buttonGroup = (_b = rowHandleRef.value) == null ? void 0 : _b.querySelector(".button-group");
+-    if (buttonGroup && rowIndex > 0)
+-      buttonGroup.dataset.show = buttonGroup.dataset.show === "true" ? "false" : "true";
+-  };
+-  const deleteSelected = (e) => {
+-    if (!ctx) return;
+-    if (!ctx.get(editorViewCtx).editable) return;
+-    e.preventDefault();
+-    e.stopPropagation();
+-    const commands = ctx.get(commandsCtx);
+-    commands.call(deleteSelectedCellsCommand.key);
+-    requestAnimationFrame(() => {
+-      ctx.get(editorViewCtx).focus();
+-    });
+-  };
+-  const onAlign = (direction) => (e) => {
+-    if (!ctx) return;
+-    if (!ctx.get(editorViewCtx).editable) return;
+-    e.preventDefault();
+-    e.stopPropagation();
+-    const commands = ctx.get(commandsCtx);
+-    commands.call(setAlignCommand.key, direction);
+-    requestAnimationFrame(() => {
+-      ctx.get(editorViewCtx).focus();
+-    });
+-  };
+   return {
+-    onAddRow,
+-    onAddCol,
+-    selectCol,
+-    selectRow,
+-    deleteSelected,
+-    onAlign
++    selectCol: (e) => select("col", e),
++    selectRow: (e) => select("row", e)
+   };
+ }
+ 
+@@ -695,15 +671,12 @@
+       xLineHandleRef,
+       colHandleRef,
+       rowHandleRef,
+-      hoverIndex,
+-      lineHoverIndex
++      hoverIndex
+     } = refs;
+     const yHandle = yLineHandleRef.value;
+     if (!yHandle) return;
+     const xHandle = xLineHandleRef.value;
+     if (!xHandle) return;
+-    const content = contentWrapperRef.value;
+-    if (!content) return;
+     const rowHandle = rowHandleRef.value;
+     if (!rowHandle) return;
+     const colHandle = colHandleRef.value;
+@@ -712,58 +685,10 @@
+     if (!index) return;
+     const dom = getRelatedDOM(contentWrapperRef, index);
+     if (!dom) return;
+-    const [rowIndex, colIndex] = index;
+-    const boundary = dom.col.getBoundingClientRect();
+-    const closeToBoundaryLeft = Math.abs(e.clientX - boundary.left) < 8;
+-    const closeToBoundaryRight = Math.abs(boundary.right - e.clientX) < 8;
+-    const closeToBoundaryTop = Math.abs(e.clientY - boundary.top) < 8;
+-    const closeToBoundaryBottom = Math.abs(boundary.bottom - e.clientY) < 8;
+-    const closeToBoundary = closeToBoundaryLeft || closeToBoundaryRight || closeToBoundaryTop || closeToBoundaryBottom;
+     const rowButtonGroup = rowHandle.querySelector(".button-group");
+     const colButtonGroup = colHandle.querySelector(".button-group");
+     if (rowButtonGroup) rowButtonGroup.dataset.show = "false";
+     if (colButtonGroup) colButtonGroup.dataset.show = "false";
+-    if (closeToBoundary) {
+-      const contentBoundary = content.getBoundingClientRect();
+-      rowHandle.dataset.show = "false";
+-      colHandle.dataset.show = "false";
+-      xHandle.dataset.displayType = "tool";
+-      yHandle.dataset.displayType = "tool";
+-      const yHandleWidth = yHandle.getBoundingClientRect().width;
+-      const xHandleHeight = xHandle.getBoundingClientRect().height;
+-      if (closeToBoundaryLeft || closeToBoundaryRight) {
+-        lineHoverIndex.value[1] = closeToBoundaryLeft ? colIndex : colIndex + 1;
+-        computePosition(dom.col, yHandle, {
+-          placement: closeToBoundaryLeft ? "left" : "right",
+-          middleware: [offset(closeToBoundaryLeft ? -1 * yHandleWidth : 0)]
+-        }).then(({ x }) => {
+-          yHandle.dataset.show = "true";
+-          Object.assign(yHandle.style, {
+-            height: `${contentBoundary.height}px`,
+-            left: `${x}px`
+-          });
+-        }).catch(console.error);
+-      } else {
+-        yHandle.dataset.show = "false";
+-      }
+-      if (index[0] !== 0 && (closeToBoundaryTop || closeToBoundaryBottom)) {
+-        lineHoverIndex.value[0] = closeToBoundaryTop ? rowIndex : rowIndex + 1;
+-        computePosition(dom.row, xHandle, {
+-          placement: closeToBoundaryTop ? "top" : "bottom",
+-          middleware: [offset(closeToBoundaryTop ? -1 * xHandleHeight : 0)]
+-        }).then(({ y }) => {
+-          xHandle.dataset.show = "true";
+-          Object.assign(xHandle.style, {
+-            width: `${contentBoundary.width}px`,
+-            top: `${y}px`
+-          });
+-        }).catch(console.error);
+-      } else {
+-        xHandle.dataset.show = "false";
+-      }
+-      return;
+-    }
+-    lineHoverIndex.value = [-1, -1];
+     yHandle.dataset.show = "false";
+     xHandle.dataset.show = "false";
+     rowHandle.dataset.show = "true";
+@@ -798,12 +723,23 @@
+     }, 200);
+   };
+ }
++const TABLE_HANDLE_PLACE = "milkdown-table-handle-place";
+ function usePointerHandlers(refs, view) {
+-  const pointerMove = createPointerMoveHandler(refs, view);
++  const move = createPointerMoveHandler(refs, view);
+   const pointerLeave = createPointerLeaveHandler(refs);
++  let last;
++  const pointerMove = (e) => {
++    last = e;
++    move(e);
++  };
++  const pointerReplay = () => {
++    var _a;
++    if (last && ((_a = refs.colHandleRef.value) == null ? void 0 : _a.dataset.show) === "true") move(last);
++  };
+   return {
+     pointerMove,
+-    pointerLeave
++    pointerLeave,
++    pointerReplay
+   };
+ }
+ 
+@@ -853,7 +789,6 @@
+     const tableWrapperRef = ref();
+     const dragPreviewRef = ref();
+     const hoverIndex = ref([0, 0]);
+-    const lineHoverIndex = ref([-1, -1]);
+     const dragInfo = ref();
+     const refs = {
+       dragPreviewRef,
+@@ -864,23 +799,32 @@
+       colHandleRef,
+       rowHandleRef,
+       hoverIndex,
+-      lineHoverIndex,
+       dragInfo
+     };
+-    const { pointerLeave, pointerMove } = usePointerHandlers(refs, view);
++    const { pointerLeave, pointerMove, pointerReplay } = usePointerHandlers(refs, view);
+     const { dragRow, dragCol } = useDragHandlers(refs, ctx, getPos);
+-    const {
+-      onAddRow,
+-      onAddCol,
+-      selectCol,
+-      selectRow,
+-      deleteSelected,
+-      onAlign
+-    } = useOperation(refs, ctx, getPos);
++    const { selectCol, selectRow } = useOperation(refs, ctx, getPos);
++    const contextMenu = (select) => (e) => {
++      e.preventDefault();
++      e.stopPropagation();
++      select(e);
++    };
++    const rightDown = (e) => {
++      if (e.button !== 0 || e.ctrlKey) e.stopPropagation();
++    };
++    let scroller;
+     onMounted(() => {
++      var _a;
++      scroller = (_a = tableWrapperRef.value) == null ? void 0 : _a.closest(".milkdown-table-block");
++      scroller == null ? void 0 : scroller.addEventListener("scroll", pointerReplay, { passive: true });
++      scroller == null ? void 0 : scroller.addEventListener(TABLE_HANDLE_PLACE, pointerReplay);
+       requestAnimationFrame(() => {
+         if (view.editable) recoveryStateBetweenUpdate(refs, view, node.value);
+       });
++    });
++    onUnmounted(() => {
++      scroller == null ? void 0 : scroller.removeEventListener("scroll", pointerReplay);
++      scroller == null ? void 0 : scroller.removeEventListener(TABLE_HANDLE_PLACE, pointerReplay);
+     });
+     return () => {
+       return /* @__PURE__ */ h(
+@@ -902,23 +846,13 @@
+             class: "handle cell-handle",
+             onDragstart: dragCol,
+             onClick: selectCol,
++            onContextmenu: contextMenu(selectCol),
++            onMousedown: rightDown,
+             onPointerdown: (e) => e.stopPropagation(),
+             onPointermove: (e) => e.stopPropagation(),
+             ref: colHandleRef
+           },
+-          /* @__PURE__ */ h(Icon, { icon: config.renderButton("col_drag_handle") }),
+-          /* @__PURE__ */ h(
+-            "div",
+-            {
+-              "data-show": "false",
+-              class: "button-group",
+-              onPointermove: (e) => e.stopPropagation()
+-            },
+-            /* @__PURE__ */ h("button", { type: "button", onPointerdown: onAlign("left") }, /* @__PURE__ */ h(Icon, { icon: config.renderButton("align_col_left") })),
+-            /* @__PURE__ */ h("button", { type: "button", onPointerdown: onAlign("center") }, /* @__PURE__ */ h(Icon, { icon: config.renderButton("align_col_center") })),
+-            /* @__PURE__ */ h("button", { type: "button", onPointerdown: onAlign("right") }, /* @__PURE__ */ h(Icon, { icon: config.renderButton("align_col_right") })),
+-            /* @__PURE__ */ h("button", { type: "button", onPointerdown: deleteSelected }, /* @__PURE__ */ h(Icon, { icon: config.renderButton("delete_col") }))
+-          )
++          /* @__PURE__ */ h(Icon, { icon: config.renderButton("col_drag_handle") })
+         ),
+         /* @__PURE__ */ h(
+           "div",
+@@ -930,20 +864,13 @@
+             class: "handle cell-handle",
+             onDragstart: dragRow,
+             onClick: selectRow,
++            onContextmenu: contextMenu(selectRow),
++            onMousedown: rightDown,
+             onPointerdown: (e) => e.stopPropagation(),
+             onPointermove: (e) => e.stopPropagation(),
+             ref: rowHandleRef
+           },
+-          /* @__PURE__ */ h(Icon, { icon: config.renderButton("row_drag_handle") }),
+-          /* @__PURE__ */ h(
+-            "div",
+-            {
+-              "data-show": "false",
+-              class: "button-group",
+-              onPointermove: (e) => e.stopPropagation()
+-            },
+-            /* @__PURE__ */ h("button", { type: "button", onPointerdown: deleteSelected }, /* @__PURE__ */ h(Icon, { icon: config.renderButton("delete_row") }))
+-          )
++          /* @__PURE__ */ h(Icon, { icon: config.renderButton("row_drag_handle") })
+         ),
+         /* @__PURE__ */ h("div", { class: "table-wrapper", ref: tableWrapperRef }, /* @__PURE__ */ h(
+           "div",
+@@ -959,51 +886,44 @@
+           {
+             "data-show": "false",
+             contenteditable: "false",
+-            "data-display-type": "tool",
++            "data-display-type": "indicator",
+             "data-role": "x-line-drag-handle",
+             class: "handle line-handle",
+             onPointermove: (e) => e.stopPropagation(),
+             ref: xLineHandleRef
+-          },
+-          /* @__PURE__ */ h("button", { type: "button", onClick: onAddRow, class: "add-button" }, /* @__PURE__ */ h(Icon, { icon: config.renderButton("add_row") }))
++          }
+         ), /* @__PURE__ */ h(
+           "div",
+           {
+             "data-show": "false",
+             contenteditable: "false",
+-            "data-display-type": "tool",
++            "data-display-type": "indicator",
+             "data-role": "y-line-drag-handle",
+             class: "handle line-handle",
+             onPointermove: (e) => e.stopPropagation(),
+             ref: yLineHandleRef
+-          },
+-          /* @__PURE__ */ h("button", { type: "button", onClick: onAddCol, class: "add-button" }, /* @__PURE__ */ h(Icon, { icon: config.renderButton("add_col") }))
++          }
+         ), /* @__PURE__ */ h("table", { ref: contentWrapperFunctionRef, class: "children" }))
+       );
+     };
+   }
+ });
+ 
+-var __typeError = (msg) => {
+-  throw TypeError(msg);
+-};
+-var __accessCheck = (obj, member, msg) => member.has(obj) || __typeError("Cannot " + msg);
+-var __privateAdd = (obj, member, value) => member.has(obj) ? __typeError("Cannot add the same private member more than once") : member instanceof WeakSet ? member.add(obj) : member.set(obj, value);
+-var __privateMethod = (obj, member, method) => (__accessCheck(obj, member, "access private method"), method);
+-var _TableNodeView_instances, handleClick_fn;
+ class TableNodeView {
++  #colgroup;
+   constructor(ctx, node, view, getPos) {
+     this.ctx = ctx;
+     this.node = node;
+     this.view = view;
+     this.getPos = getPos;
+-    __privateAdd(this, _TableNodeView_instances);
+     const dom = document.createElement("div");
+     dom.className = "milkdown-table-block";
+     const contentDOM = document.createElement("tbody");
+     this.contentDOM = contentDOM;
+     contentDOM.setAttribute("data-content-dom", "true");
+     contentDOM.classList.add("content-dom");
++    const colgroup = document.createElement("colgroup");
++    this.#colgroup = colgroup;
+     this.nodeRef = shallowRef(node);
+     const app = createApp(TableBlock, {
+       view,
+@@ -1011,7 +931,9 @@
+       getPos,
+       config: ctx.get(tableBlockConfig.key),
+       onMount: (div) => {
++        div.appendChild(colgroup);
+         div.appendChild(contentDOM);
++        this.#updateColumns();
+       },
+       node: this.nodeRef
+     });
+@@ -1022,20 +944,23 @@
+   update(node) {
+     if (node.type !== this.node.type) return false;
+     if (node.sameMarkup(this.node) && node.content.eq(this.node.content))
+-      return false;
++      return true;
+     this.node = node;
+     this.nodeRef.value = node;
++    this.#updateColumns();
+     return true;
+   }
++  #updateColumns() {
++    const table = this.contentDOM.parentElement;
++    if (!table) return;
++    updateColumnsOnResize(this.node, this.#colgroup, table, 100);
++    const widths = Array.from(this.#colgroup.children, (col) => col.style.width);
++    if (!widths.some(Boolean)) table.style.minWidth = "";
++  }
+   stopEvent(e) {
+     if (e.type === "drop" || e.type.startsWith("drag")) return true;
+     if (e.type === "mousedown" || e.type === "pointerdown") {
+       if (e.target instanceof Element && e.target.closest("button")) return true;
+-      const target = e.target;
+-      if (target instanceof HTMLElement && (target.closest("th") || target.closest("td"))) {
+-        const event = e;
+-        return __privateMethod(this, _TableNodeView_instances, handleClick_fn).call(this, event);
+-      }
+     }
+     return false;
+   }
+@@ -1053,38 +978,6 @@
+     this.contentDOM.remove();
+   }
+ }
+-_TableNodeView_instances = new WeakSet();
+-handleClick_fn = function(event) {
+-  const view = this.view;
+-  if (!view.editable) return false;
+-  const { state, dispatch } = view;
+-  const pos = view.posAtCoords({ left: event.clientX, top: event.clientY });
+-  if (!pos) return false;
+-  const $pos = state.doc.resolve(pos.inside);
+-  const node = findParent(
+-    (node2) => node2.type.name === "table_cell" || node2.type.name === "table_header"
+-  )($pos);
+-  if (!node) return false;
+-  if (state.selection instanceof TextSelection) {
+-    const currentNode = findParent(
+-      (node2) => node2.type.name === "table_cell" || node2.type.name === "table_header"
+-    )(state.selection.$from);
+-    if ((currentNode == null ? void 0 : currentNode.node) === node.node) return false;
+-  }
+-  const { from } = node;
+-  const selection = NodeSelection.create(state.doc, from + 1);
+-  if (state.selection.eq(selection)) return false;
+-  if (state.selection instanceof CellSelection) {
+-    setTimeout(() => {
+-      dispatch(state.tr.setSelection(selection).scrollIntoView());
+-    }, 20);
+-  } else {
+-    requestAnimationFrame(() => {
+-      dispatch(state.tr.setSelection(selection).scrollIntoView());
+-    });
+-  }
+-  return true;
+-};
+ const tableBlockView = $view(
+   tableSchema.node,
+   (ctx) => {
+@@ -1101,4 +994,3 @@
+ const tableBlock = [tableBlockConfig, tableBlockView];
+ 
+ export { TableNodeView, tableBlock, tableBlockConfig, tableBlockView };
+-//# sourceMappingURL=index.js.map
+--- a/lib/table-block/view/operation.d.ts
++++ b/lib/table-block/view/operation.d.ts
+@@ -1,11 +1,13 @@
+ import type { Ctx } from '@milkdown/ctx';
+ import type { Refs } from './types';
++export declare const TABLE_HANDLE_MENU = "milkdown-table-handle-menu";
++export interface TableHandleMenuDetail {
++    x: number;
++    y: number;
++    pos: number;
++}
+ export declare function useOperation(refs: Refs, ctx?: Ctx, getPos?: () => number | undefined): {
+-    onAddRow: () => void;
+-    onAddCol: () => void;
+-    selectCol: () => void;
+-    selectRow: () => void;
+-    deleteSelected: (e: PointerEvent) => void;
+-    onAlign: (direction: 'left' | 'center' | 'right') => (e: PointerEvent) => void;
++    selectCol: (e: MouseEvent) => void;
++    selectRow: (e: MouseEvent) => void;
+ };
+ //# sourceMappingURL=operation.d.ts.map
+\ No newline at end of file
+--- a/lib/table-block/view/types.d.ts
++++ b/lib/table-block/view/types.d.ts
+@@ -26,7 +26,6 @@
+     colHandleRef: Ref<HTMLDivElement | undefined>;
+     rowHandleRef: Ref<HTMLDivElement | undefined>;
+     hoverIndex: Ref<CellIndex>;
+-    lineHoverIndex: Ref<CellIndex>;
+     dragInfo: Ref<DragInfo | undefined>;
+ }
+ //# sourceMappingURL=types.d.ts.map
+\ No newline at end of file
+--- a/lib/table-block/view/pointer.d.ts
++++ b/lib/table-block/view/pointer.d.ts
+@@ -1,7 +1,9 @@
+ import type { EditorView } from '@milkdown/prose/view';
+ import type { Refs } from './types';
++export declare const TABLE_HANDLE_PLACE = "milkdown-table-handle-place";
+ export declare function usePointerHandlers(refs: Refs, view?: EditorView): {
+     pointerMove: (e: PointerEvent) => void;
+     pointerLeave: () => void;
++    pointerReplay: () => void;
+ };
+ //# sourceMappingURL=pointer.d.ts.map
+\ No newline at end of file
+--- a/lib/list-item-block/index.js
++++ b/lib/list-item-block/index.js
+@@ -182,6 +182,32 @@
+   }
+ });
+ 
++const pendingRestores = /* @__PURE__ */ new WeakMap();
++function scheduleRestore(view, item, capture) {
++  let captures = pendingRestores.get(view);
++  if (!captures) {
++    const frameCaptures = /* @__PURE__ */ new Map();
++    captures = frameCaptures;
++    pendingRestores.set(view, frameCaptures);
++    requestAnimationFrame(() => {
++      pendingRestores.delete(view);
++      if (view.isDestroyed) return;
++      const { state } = view;
++      const docSize = state.doc.content.size;
++      let last;
++      for (const capture2 of frameCaptures.values()) {
++        if (capture2.anchor <= docSize && capture2.head <= docSize) last = capture2;
++      }
++      if (!last) return;
++      const anchorPos = state.doc.resolve(last.anchor);
++      const headPos = state.doc.resolve(last.head);
++      const selection = TextSelection.between(anchorPos, headPos);
++      view.dispatch(state.tr.setSelection(selection));
++    });
++  }
++  captures.delete(item);
++  captures.set(item, capture);
++}
+ const listItemBlockView = $view(
+   listItemSchema.node,
+   (ctx) => {
+@@ -212,24 +238,13 @@
+           dom.classList.remove("selected");
+         }
+       });
+-      let raf = 0;
+       let mountedDiv = null;
+       const onMount = (div) => {
+         if (div === mountedDiv) return;
+         mountedDiv = div;
+         const { anchor, head } = view.state.selection;
+         div.appendChild(contentDOM);
+-        raf = requestAnimationFrame(() => {
+-          raf = 0;
+-          if (view.isDestroyed) return;
+-          const { state } = view;
+-          const docSize = state.doc.content.size;
+-          if (anchor > docSize || head > docSize) return;
+-          const anchorPos = state.doc.resolve(anchor);
+-          const headPos = state.doc.resolve(head);
+-          const selection = TextSelection.between(anchorPos, headPos);
+-          view.dispatch(state.tr.setSelection(selection));
+-        });
++        scheduleRestore(view, dom, { anchor, head });
+       };
+       const app = createApp(ListItem, {
+         label,
+@@ -276,7 +291,7 @@
+           selected.value = false;
+         },
+         destroy: () => {
+-          cancelAnimationFrame(raf);
++          pendingRestores.get(view)?.delete(dom);
+           disposeSelectedWatcher();
+           app.unmount();
+           dom.remove();
+@@ -297,4 +312,3 @@
+ ];
+ 
+ export { ListItem, defaultListItemBlockConfig, listItemBlockComponent, listItemBlockConfig, listItemBlockView };
+-//# sourceMappingURL=index.js.map
+--- a/src/list-item-block/view.ts
++++ b/src/list-item-block/view.ts
+@@ -1,5 +1,5 @@
+ import type { Node } from '@milkdown/prose/model'
+-import type { NodeViewConstructor } from '@milkdown/prose/view'
++import type { EditorView, NodeViewConstructor } from '@milkdown/prose/view'
+ 
+ import { listItemSchema } from '@milkdown/preset-commonmark'
+ import { TextSelection } from '@milkdown/prose/state'
+@@ -10,6 +10,55 @@
+ import { ListItem } from './component'
+ import { listItemBlockConfig } from './config'
+ 
++interface CapturedSelection {
++  anchor: number
++  head: number
++}
++
++// Each list item puts the caret back where it was when the item mounted, one
++// frame later. One dispatch per item made a note with N items run N full
++// plugin passes in one frame, which is quadratic in the note's size. Only the
++// last of those dispatches decided where the caret ended, so each view keeps
++// the captures of its mounted items, in mount order, and dispatches once with
++// the latest one that still fits the document.
++const pendingRestores = new WeakMap<
++  EditorView,
++  Map<HTMLElement, CapturedSelection>
++>()
++
++function scheduleRestore(
++  view: EditorView,
++  item: HTMLElement,
++  capture: CapturedSelection
++) {
++  let captures = pendingRestores.get(view)
++  if (!captures) {
++    const frameCaptures = new Map<HTMLElement, CapturedSelection>()
++    captures = frameCaptures
++    pendingRestores.set(view, frameCaptures)
++    requestAnimationFrame(() => {
++      pendingRestores.delete(view)
++      if (view.isDestroyed) return
++      const { state } = view
++      const docSize = state.doc.content.size
++      let last: CapturedSelection | undefined
++      for (const capture of frameCaptures.values()) {
++        if (capture.anchor <= docSize && capture.head <= docSize) last = capture
++      }
++      if (!last) return
++      const anchorPos = state.doc.resolve(last.anchor)
++      const headPos = state.doc.resolve(last.head)
++      // Use `between` so we fall back to the nearest valid selection when
++      // the resolved positions no longer sit inside a textblock.
++      const selection = TextSelection.between(anchorPos, headPos)
++      view.dispatch(state.tr.setSelection(selection))
++    })
++  }
++  // A re-mount moves the item to the end: its newer capture is the later one.
++  captures.delete(item)
++  captures.set(item, capture)
++}
++
+ export const listItemBlockView = $view(
+   listItemSchema.node,
+   (ctx): NodeViewConstructor => {
+@@ -44,7 +93,6 @@
+           dom.classList.remove('selected')
+         }
+       })
+-      let raf = 0
+       let mountedDiv: HTMLElement | null = null
+       const onMount = (div: HTMLElement) => {
+         // Vue invokes function refs on every patch, not only on mount.
+@@ -57,19 +105,7 @@
+         const { anchor, head } = view.state.selection
+         div.appendChild(contentDOM)
+         // put the cursor to the new created list item
+-        raf = requestAnimationFrame(() => {
+-          raf = 0
+-          if (view.isDestroyed) return
+-          const { state } = view
+-          const docSize = state.doc.content.size
+-          if (anchor > docSize || head > docSize) return
+-          const anchorPos = state.doc.resolve(anchor)
+-          const headPos = state.doc.resolve(head)
+-          // Use `between` so we fall back to the nearest valid selection when
+-          // the resolved positions no longer sit inside a textblock.
+-          const selection = TextSelection.between(anchorPos, headPos)
+-          view.dispatch(state.tr.setSelection(selection))
+-        })
++        scheduleRestore(view, dom, { anchor, head })
+       }
+ 
+       const app = createApp(ListItem, {
+@@ -127,7 +163,7 @@
+           selected.value = false
+         },
+         destroy: () => {
+-          cancelAnimationFrame(raf)
++          pendingRestores.get(view)?.delete(dom)
+           disposeSelectedWatcher()
+           app.unmount()
+           dom.remove()

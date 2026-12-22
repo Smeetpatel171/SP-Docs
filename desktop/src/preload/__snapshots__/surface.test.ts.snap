@@ -1,0 +1,360 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`window.smeetDocs is exactly this surface (YAZ-2200) 1`] = `
+"expose smeetDocs
+on app:flush
+on memory:heap
+on window:views
+on window:tabs
+on menu:paste-as
+on menu:copy-as
+app.cardFormats/1: invoke app:card-formats ["a0"]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+app.home/0: invoke app:home []; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+app.onSelectionColour/1: on app:selection-colour-changed -> listener[[{"id":"0-0-0-0-0","ev":"ev","root":"r","properties":"props"}]]; off app:selection-colour-changed
+app.selectionColour/0: invoke app:selection-colour []; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+app.sound/1: invoke app:sound ["a0"]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+automation.onRequest/1: on automation:request -> listener[[{"id":"0-0-0-0-0","ev":"ev","root":"r","properties":"props"}]]; off automation:request
+automation.ready/1: invoke automation:ready ["a0"]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+automation.reply/1: invoke automation:reply ["a0"]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+backfillCreated/1: invoke fs:backfill-created ["a0"]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+boardHead/1: invoke fs:board-head ["a0"]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+cardSkill.duplicate/2: invoke card-skill:duplicate ["a0","a1"]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+coldDiff/1: invoke fs:cold-diff ["a0"]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+components.delete/1: invoke components:delete ["a0"]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+components.list/0: invoke components:list []; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+components.onChanged/1: on components:changed -> listener[[{"id":"0-0-0-0-0","ev":"ev","root":"r","properties":"props"}]]; off components:changed
+components.preview/1: invoke components:preview ["a0"]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+components.read/1: invoke components:read ["a0"]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+components.rename/1: invoke components:rename ["a0"]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+components.save/1: invoke components:save ["a0"]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+courseAudio.chapter/1: invoke course-audio:chapter ["a0"]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+courseAudio.chapterStarting/1: invoke course-audio:chapter-starting ["a0"]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+courseAudio.onChange/1: on course-audio:changed -> listener[[{"id":"0-0-0-0-0","ev":"ev","root":"r","properties":"props"}]]; off course-audio:changed
+courseAudio.open/1: invoke course-audio:open ["a0"]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+createBoard/1: invoke fs:create-board ["a0"]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+createDir/1: invoke fs:create-dir ["a0"]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+createFile/1: invoke fs:create-file ["a0"]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+diagram.load/1: invoke diagram:load ["a0"]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+diagram.save/1: invoke diagram:save ["a0"]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+dialog.openDrawing/0: invoke dialog:open-file []; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+dialog.saveDrawing/1: invoke dialog:save-file ["a0"]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+dialog.saveImage/1: invoke dialog:save-image ["a0"]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+dialog.savePdf/1: invoke dialog:save-pdf ["a0"]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+downloadImage/1: invoke fs:download-image ["a0"]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+drawing.landAssets/1: invoke drawing:land-assets ["a0"]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+drawing.libraryFolder/0: invoke drawing:library-folder []; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+drawing.load/1: invoke drawing:load ["a0"]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+drawing.resolveAssets/1: invoke drawing:resolve-assets ["a0"]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+drawing.save/1: invoke drawing:save ["a0"]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+favoriteFolders.get/2: invoke favoriteFolders:get ["a0","a1"]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+favoriteFolders.onChanged/1: on favoriteFolders:changed -> listener[[{"id":"0-0-0-0-0","ev":"ev","root":"r","properties":"props"}]]; off favoriteFolders:changed
+favoriteFolders.set/3: invoke favoriteFolders:set ["a0","a1","a2"]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+favorites.get/2: invoke favorites:get ["a0","a1"]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+favorites.onChanged/1: on favorites:changed -> listener[[{"id":"0-0-0-0-0","ev":"ev","root":"r","properties":"props"}]]; off favorites:changed
+favorites.set/3: invoke favorites:set ["a0","a1","a2"]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+file.clip/1: invoke fs:clip ["a0"]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+file.clipState/0: invoke fs:clip-state []; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+file.delete/1: invoke fs:delete ["a0"]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+file.dragOut/1: invoke fs:drag-out ["a0"]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+file.droppedHere/1: invoke fs:dropped-here ["a0"]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+file.duplicate/1: invoke fs:duplicate ["a0"]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+file.import/1: invoke fs:import ["a0"]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+file.onClipChanged/1: on clip:changed -> listener[[{"id":"0-0-0-0-0","ev":"ev","root":"r","properties":"props"}]]; off clip:changed
+file.onDeleted/1: on file:deleted -> listener[[{"id":"0-0-0-0-0","ev":"ev","root":"r","properties":"props"}]]; off file:deleted
+file.onDragEnded/1: on file:drag-ended -> listener[[{"id":"0-0-0-0-0","ev":"ev","root":"r","properties":"props"}]]; off file:drag-ended
+file.onDragLanded/1: on file:drag-landed -> listener[[{"id":"0-0-0-0-0","ev":"ev","root":"r","properties":"props"}]]; off file:drag-landed
+file.onRenamed/1: on file:renamed -> listener[[{"id":"0-0-0-0-0","ev":"ev","root":"r","properties":"props"}]]; off file:renamed
+file.paste/1: invoke fs:paste ["a0"]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+file.pathFor/1: (no IPC)
+file.putBack/1: invoke fs:put-back ["a0"]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+file.rename/1: invoke fs:rename ["a0"]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+file.repairRename/1: invoke file:repair-rename ["a0"]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+file.retitle/1: invoke fs:retitle ["a0"]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+filesOrder.get/1: invoke filesOrder:get ["a0"]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+filesOrder.onChanged/1: on filesOrder:changed -> listener[[{"id":"0-0-0-0-0","ev":"ev","root":"r","properties":"props"}]]; off filesOrder:changed
+filesOrder.setFolder/3: invoke filesOrder:set-folder ["a0","a1","a2"]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+filesOrder.setSort/2: invoke filesOrder:set-sort ["a0","a1"]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+focus.get/2: invoke focus:get ["a0","a1"]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+focus.onChanged/1: on focus:changed -> listener[[{"id":"0-0-0-0-0","ev":"ev","root":"r","properties":"props"}]]; off focus:changed
+focus.set/3: invoke focus:set ["a0","a1","a2"]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+focusFolders.get/2: invoke focusFolders:get ["a0","a1"]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+focusFolders.onChanged/1: on focusFolders:changed -> listener[[{"id":"0-0-0-0-0","ev":"ev","root":"r","properties":"props"}]]; off focusFolders:changed
+focusFolders.set/3: invoke focusFolders:set ["a0","a1","a2"]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+friends.acceptInvite/1: invoke friends:accept-invite ["a0"]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+friends.banMember/2: invoke friends:ban-member ["a0","a1"]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+friends.board/1: invoke friends:board ["a0"]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+friends.browseDeckAsset/3: invoke friends:browse-deck-asset ["a0","a1","a2"]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+friends.browseDeckFile/3: invoke friends:browse-deck-file ["a0","a1","a2"]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+friends.browseDeckTree/2: invoke friends:browse-deck-tree ["a0","a1"]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+friends.createGroup/1: invoke friends:create-group ["a0"]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+friends.createInvite/0: invoke friends:create-invite []; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+friends.deleteAvatar/0: invoke friends:delete-avatar []; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+friends.deleteMe/0: invoke friends:delete-me []; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+friends.deleteSharedCard/1: invoke friends:delete-shared-card ["a0"]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+friends.getDeckSettings/0: invoke friends:get-deck-settings []; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+friends.importCards/1: invoke friends:import-cards ["a0"]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+friends.listInstallableRepos/0: invoke friends:list-installable-repos []; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+friends.onInviteLink/1: on friends:invite-link -> listener[[{"id":"0-0-0-0-0","ev":"ev","root":"r","properties":"props"}]]; off friends:invite-link
+friends.removeFriend/2: invoke friends:remove-friend ["a0","a1"]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+friends.removeMember/2: invoke friends:remove-member ["a0","a1"]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+friends.renameGroup/2: invoke friends:rename-group ["a0","a1"]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+friends.rotateGroupInvite/1: invoke friends:rotate-group-invite ["a0"]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+friends.saveDeckSettings/1: invoke friends:save-deck-settings ["a0"]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+friends.setCardState/2: invoke friends:set-card-state ["a0","a1"]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+friends.setFolderState/2: invoke friends:set-folder-state ["a0","a1"]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+friends.setVaultIncluded/2: invoke friends:set-vault-included ["a0","a1"]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+friends.shareCards/1: invoke friends:share-cards ["a0"]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+friends.status/0: invoke friends:status []; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+friends.unbanMember/2: invoke friends:unban-member ["a0","a1"]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+friends.updatePrefs/1: invoke friends:update-prefs ["a0"]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+friends.uploadAvatar/1: invoke friends:upload-avatar ["a0"]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+github.addToAutoSync/1: invoke github:add-to-autosync ["a0"]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+github.authStatus/0: invoke github:auth-status []; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+github.autoSyncStatus/1: invoke github:autosync-status ["a0"]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+github.connectRepo/2: invoke github:connect-repo ["a0","a1"]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+github.history/2: invoke github:history ["a0","a1"]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+github.listRepos/0: invoke github:list-repos []; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+github.manageRepos/0: invoke github:manage-repos []; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+github.onAuthChanged/1: on github:auth-changed -> listener[[{"id":"0-0-0-0-0","ev":"ev","root":"r","properties":"props"}]]; off github:auth-changed
+github.onStatus/1: on github:status-changed -> listener[[{"id":"0-0-0-0-0","ev":"ev","root":"r","properties":"props"}]]; off github:status-changed
+github.openAutoSync/0: invoke github:open-autosync []; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+github.restore/3: invoke github:restore ["a0","a1","a2"]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+github.setEnabled/2: invoke github:set-enabled ["a0","a1"]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+github.signIn/0: invoke github:sign-in []; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+github.signOut/0: invoke github:sign-out []; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+github.status/1: invoke github:status ["a0"]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+github.syncNow/1: invoke github:sync-now ["a0"]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+github.version/3: invoke github:version ["a0","a1","a2"]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+hotkeys.drawingInFront/1: invoke hotkeys:drawing-in-front ["a0"]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+hotkeys.noPageInFront/1: invoke hotkeys:no-page-in-front ["a0"]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+hotkeys.recording/1: invoke hotkeys:recording ["a0"]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+icons.get/1: invoke icons:get ["a0"]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+icons.onChanged/1: on icons:changed -> listener[[{"id":"0-0-0-0-0","ev":"ev","root":"r","properties":"props"}]]; off icons:changed
+icons.set/2: invoke icons:set ["a0","a1"]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+ids.backfill/1: invoke ids:backfill ["a0"]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+ids.check/1: invoke ids:check ["a0"]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+ids.onChanged/1: on ids:changed -> listener[[{"id":"0-0-0-0-0","ev":"ev","root":"r","properties":"props"}]]; off ids:changed
+ids.reletter/2: invoke ids:reletter ["a0","a1"]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+ids.set/3: invoke ids:set ["a0","a1","a2"]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+ids.state/1: invoke ids:state ["a0"]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+index/1: invoke fs:index ["a0"]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+link.onAddVaultAndTake/1: on link:add-vault-and-take -> listener[[{"id":"0-0-0-0-0","ev":"ev","root":"r","properties":"props"}]]; off link:add-vault-and-take
+link.onCloseTabs/1: on link:close-tabs -> listener[[{"id":"0-0-0-0-0","ev":"ev","root":"r","properties":"props"}]]; off link:close-tabs
+link.onFocusTab/1: on link:focus-tab -> listener[[{"id":"0-0-0-0-0","ev":"ev","root":"r","properties":"props"}]]; off link:focus-tab
+link.onHighlightTab/1: on link:highlight-tab -> listener[[{"id":"0-0-0-0-0","ev":"ev","root":"r","properties":"props"}]]; off link:highlight-tab
+link.onNotice/1: on link:notice -> listener[[{"id":"0-0-0-0-0","ev":"ev","root":"r","properties":"props"}]]; off link:notice
+link.onOpenFile/1: on link:open-file -> listener[[{"id":"0-0-0-0-0","ev":"ev","root":"r","properties":"props"}]]; off link:open-file
+link.onOpenFromFiles/1: on link:open-from-files -> listener[[{"id":"0-0-0-0-0","ev":"ev","root":"r","properties":"props"}]]; off link:open-from-files
+link.onOpenTarget/1: on link:open-target -> listener[[{"id":"0-0-0-0-0","ev":"ev","root":"r","properties":"props"}]]; off link:open-target
+link.onPopOutTab/1: on link:pop-out-tab -> listener[[{"id":"0-0-0-0-0","ev":"ev","root":"r","properties":"props"}]]; off link:pop-out-tab
+link.onSendTab/1: on link:send-tab -> listener[[{"id":"0-0-0-0-0","ev":"ev","root":"r","properties":"props"}]]; off link:send-tab
+link.onSetRoots/1: on link:set-roots -> listener[[{"id":"0-0-0-0-0","ev":"ev","root":"r","properties":"props"}]]; off link:set-roots
+link.onSidebarStart/1: on link:sidebar-start -> listener[[{"id":"0-0-0-0-0","ev":"ev","root":"r","properties":"props"}]]; off link:sidebar-start
+link.onTabAction/1: on link:tab-action -> listener[[{"id":"0-0-0-0-0","ev":"ev","root":"r","properties":"props"}]]; off link:tab-action
+link.onTakeInbox/1: on link:take-inbox -> listener[[{"id":"0-0-0-0-0","ev":"ev","root":"r","properties":"props"}]]; off link:take-inbox
+link.onTakeTab/1: on link:take-tab -> listener[[{"id":"0-0-0-0-0","ev":"ev","root":"r","properties":"props"}]]; off link:take-tab
+link.ready/0: invoke link:ready []; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+lsp.cancelInstall/0: invoke lsp:cancel-install []; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+lsp.change/2: invoke lsp:change ["a0","a1"]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+lsp.close/1: invoke lsp:close ["a0"]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+lsp.definition/1: invoke lsp:definition ["a0"]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+lsp.helpers/0: invoke lsp:helpers []; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+lsp.hover/1: invoke lsp:hover ["a0"]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+lsp.install/0: invoke lsp:install []; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+lsp.onInstallProgress/1: on lsp:install-progress -> listener[[{"id":"0-0-0-0-0","ev":"ev","root":"r","properties":"props"}]]; off lsp:install-progress
+lsp.open/1: invoke lsp:open ["a0"]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+lsp.references/1: invoke lsp:references ["a0"]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+makeDailyPage/1: invoke fs:make-daily-page ["a0"]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+media.drawing/1: invoke media:drawing ["a0"]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+media.drawingIndex/0: invoke media:drawing-index []; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+media.favoriteCopies/0: invoke media:favorite-copies []; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+media.favoriteElements/1: invoke media:favorite-elements ["a0"]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+media.favorites/1: invoke media:favorites ["a0"]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+media.favoritesForPanel/0: invoke media:favorites-for-panel []; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+media.import/1: invoke media:import ["a0"]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+media.onChanged/1: on media:changed -> listener[[{"id":"0-0-0-0-0","ev":"ev","root":"r","properties":"props"}]]; off media:changed
+media.onPacksProgress/1: on media:packs-progress -> listener[[{"id":"0-0-0-0-0","ev":"ev","root":"r","properties":"props"}]]; off media:packs-progress
+media.packList/0: invoke media:pack-list []; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+media.packs/1: invoke media:packs ["a0"]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+media.preview/1: invoke media:preview ["a0"]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+media.saveFavoriteElements/1: invoke media:save-favorite-elements ["a0"]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+media.search/1: invoke media:search ["a0"]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+media.used/1: invoke media:used ["a0"]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+memory.report/0: invoke memory:report []; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+menu.edit/2: invoke menu:edit ["a0","a1"]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+menu.onBack/1: on menu:back -> listener[[{"id":"0-0-0-0-0","ev":"ev","root":"r","properties":"props"}]]; off menu:back
+menu.onBackNewTab/1: on menu:back-new-tab -> listener[[{"id":"0-0-0-0-0","ev":"ev","root":"r","properties":"props"}]]; off menu:back-new-tab
+menu.onCanvasBackground/1: on menu:canvas-background -> listener[[{"id":"0-0-0-0-0","ev":"ev","root":"r","properties":"props"}]]; off menu:canvas-background
+menu.onCloseTab/1: on menu:close-tab -> listener[[{"id":"0-0-0-0-0","ev":"ev","root":"r","properties":"props"}]]; off menu:close-tab
+menu.onCopyAs/1: (no IPC)
+menu.onDailyPage/1: on menu:daily-page -> listener[[{"id":"0-0-0-0-0","ev":"ev","root":"r","properties":"props"}]]; off menu:daily-page
+menu.onExplore/1: on menu:explore -> listener[[{"id":"0-0-0-0-0","ev":"ev","root":"r","properties":"props"}]]; off menu:explore
+menu.onExportDrawing/1: on menu:export-drawing -> listener[[{"id":"0-0-0-0-0","ev":"ev","root":"r","properties":"props"}]]; off menu:export-drawing
+menu.onExportImage/1: on menu:export-image -> listener[[{"id":"0-0-0-0-0","ev":"ev","root":"r","properties":"props"}]]; off menu:export-image
+menu.onForward/1: on menu:forward -> listener[[{"id":"0-0-0-0-0","ev":"ev","root":"r","properties":"props"}]]; off menu:forward
+menu.onForwardNewTab/1: on menu:forward-new-tab -> listener[[{"id":"0-0-0-0-0","ev":"ev","root":"r","properties":"props"}]]; off menu:forward-new-tab
+menu.onGoTo/1: on menu:go-to -> listener[[{"id":"0-0-0-0-0","ev":"ev","root":"r","properties":"props"}]]; off menu:go-to
+menu.onKeySheet/1: on menu:key-sheet -> listener[[{"id":"0-0-0-0-0","ev":"ev","root":"r","properties":"props"}]]; off menu:key-sheet
+menu.onNewItem/1: on menu:new-item -> listener[[{"id":"0-0-0-0-0","ev":"ev","root":"r","properties":"props"}]]; off menu:new-item
+menu.onNewTab/1: on menu:new-tab -> listener[[{"id":"0-0-0-0-0","ev":"ev","root":"r","properties":"props"}]]; off menu:new-tab
+menu.onNewWindow/1: on menu:new-window -> listener[[{"id":"0-0-0-0-0","ev":"ev","root":"r","properties":"props"}]]; off menu:new-window
+menu.onNextTab/1: on menu:next-tab -> listener[[{"id":"0-0-0-0-0","ev":"ev","root":"r","properties":"props"}]]; off menu:next-tab
+menu.onOpenFolder/1: on menu:open-folder -> listener[[{"id":"0-0-0-0-0","ev":"ev","root":"r","properties":"props"}]]; off menu:open-folder
+menu.onOpenRoot/1: on menu:open-root -> listener[[{"id":"0-0-0-0-0","ev":"ev","root":"r","properties":"props"}]]; off menu:open-root
+menu.onPasteAs/1: (no IPC)
+menu.onPrevTab/1: on menu:prev-tab -> listener[[{"id":"0-0-0-0-0","ev":"ev","root":"r","properties":"props"}]]; off menu:prev-tab
+menu.onSearch/1: on menu:search -> listener[[{"id":"0-0-0-0-0","ev":"ev","root":"r","properties":"props"}]]; off menu:search
+menu.onSettings/1: on menu:settings -> listener[[{"id":"0-0-0-0-0","ev":"ev","root":"r","properties":"props"}]]; off menu:settings
+menu.onShareLink/1: on menu:share-link -> listener[[{"id":"0-0-0-0-0","ev":"ev","root":"r","properties":"props"}]]; off menu:share-link
+menu.onSwitchVault/1: on menu:switch-vault -> listener[[{"id":"0-0-0-0-0","ev":"ev","root":"r","properties":"props"}]]; off menu:switch-vault
+menu.onTabOverview/1: on menu:tab-overview -> listener[[{"id":"0-0-0-0-0","ev":"ev","root":"r","properties":"props"}]]; off menu:tab-overview
+menu.onToggleSidebar/1: on menu:toggle-sidebar -> listener[[{"id":"0-0-0-0-0","ev":"ev","root":"r","properties":"props"}]]; off menu:toggle-sidebar
+menu.onWhatsNew/1: on menu:whats-new -> listener[[{"id":"0-0-0-0-0","ev":"ev","root":"r","properties":"props"}]]; off menu:whats-new
+menu.onZoom/1: on menu:zoom -> listener[[{"id":"0-0-0-0-0","ev":"ev","root":"r","properties":"props"}]]; off menu:zoom
+mintPageId/1: invoke fs:mint-page-id ["a0"]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+newPlaces.get/1: invoke newPlaces:get ["a0"]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+newPlaces.onChanged/1: on newPlaces:changed -> listener[[{"id":"0-0-0-0-0","ev":"ev","root":"r","properties":"props"}]]; off newPlaces:changed
+newPlaces.set/2: invoke newPlaces:set ["a0","a1"]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+pickFolder/0: invoke dialog:pick-folder []; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+pickPicturesFolder/1: invoke dialog:pick-pictures-folder ["a0"]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+pictureFolders.allow/1: invoke picture-folders:allow ["a0"]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+pictureFolders.list/0: invoke picture-folders:list []; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+pictureFolders.remove/1: invoke picture-folders:remove ["a0"]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+properties.get/1: invoke properties:get ["a0"]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+properties.onChange/1: on properties:changed -> listener[["props"]]; off properties:changed
+properties.removeProperty/2: invoke properties:remove-property ["a0","a1"]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+properties.setProperty/3: invoke properties:set-property ["a0","a1","a2"]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+readAsset/2: invoke fs:read-asset ["a0","a1"]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+readFile/1: invoke fs:read ["a0"]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+readHeads/1: invoke fs:read-heads ["a0"]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+readImage/1: invoke fs:read-image ["a0"]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+readPdf/1: invoke fs:read-pdf ["a0"]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+readTextHead/1: invoke fs:read-text-head ["a0"]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+resync/1: invoke fs:resync ["a0"]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+secrets.has/1: invoke secrets:has ["a0"]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+secrets.set/1: invoke secrets:set ["a0"]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+setBoardFoldArrows/1: invoke board:set-fold-arrows ["a0"]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+setBoardHoverLinks/1: invoke board:set-hover-links ["a0"]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+setBoardHoverOutline/1: invoke board:set-hover-outline ["a0"]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+setBoardPictures/1: invoke board:set-pictures ["a0"]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+setBoardReadOnly/1: invoke board:set-read-only ["a0"]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+share.accounts/1: invoke share:accounts ["a0"]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+share.disconnect/2: invoke share:disconnect ["a0","a1"]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+share.get/1: invoke share:get ["a0"]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+share.list/2: invoke share:list ["a0","a1"]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+share.onChanged/1: on share:changed -> listener[[{"id":"0-0-0-0-0","ev":"ev","root":"r","properties":"props"}]]; off share:changed
+share.onSetupProgress/1: on share:setup-progress -> listener[[{"id":"0-0-0-0-0","ev":"ev","root":"r","properties":"props"}]]; off share:setup-progress
+share.openCloudflare/0: invoke share:open-cloudflare []; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+share.publish/1: invoke share:publish ["a0"]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+share.setDomain/1: invoke share:set-domain ["a0"]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+share.setPermission/1: invoke share:set-permission ["a0"]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+share.setup/2: invoke share:setup ["a0","a1"]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+share.status/0: invoke share:status []; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+share.stop/1: invoke share:stop ["a0"]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+shell.openDefault/1: invoke shell:openDefault ["a0"]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+shell.openLink/1: invoke shell:open-link ["a0"]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+shell.openVsCode/1: invoke shell:openVsCode ["a0"]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+shell.reveal/1: invoke shell:reveal ["a0"]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+spell.suggestions/1: invoke spell:guesses ["a0"]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+state.get/0: invoke state:get []; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+state.onChange/1: on state:changed -> listener[[{"id":"0-0-0-0-0","ev":"ev","root":"r","properties":"props"}]]; off state:changed
+state.pushRecent/1: invoke state:push-recent ["a0"]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+state.removeRecent/1: invoke state:remove-recent ["a0"]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+state.setBaseGroups/3: invoke state:set-base-groups ["a0","a1",["a","2"]]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+state.setCourse/1: invoke state:set-course ["a0"]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+state.setFavoritesOrder/2: invoke state:set-favorites-order ["a0","a1"]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+state.setFocusOrder/2: invoke state:set-focus-order ["a0","a1"]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+state.setFolder/2: invoke state:set-folder ["a0","a1"]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+state.setFolds/3: invoke state:set-folds ["a0","a1",["a","2"]]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+state.setSettings/1: invoke state:set-settings ["a0"]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+state.setSettingsFolder/1: invoke state:set-settings-folder ["a0"]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+state.setTabCanvas/1: invoke state:set-tab-canvas ["a0"]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+state.setTocFolds/3: invoke state:set-toc-folds ["a0","a1",["a","2"]]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+state.setTocSource/3: invoke state:set-toc-source ["a0","a1","a2"]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+state.setTocSwitch/3: invoke state:set-toc-switch ["a0","a1","a2"]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+state.settingsFolder/0: invoke state:settings-folder []; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+state.systemHotkeys/0: invoke state:system-hotkeys []; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+storage.shrink/2: invoke storage:shrink ["a0","a1"]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+storage.stats/1: invoke storage:stats ["a0"]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+tree/1: invoke fs:tree ["a0"]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+update.check/0: invoke update:check []; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+update.notes/0: invoke update:notes []; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+update.onState/1: on update:state-changed -> listener[[{"id":"0-0-0-0-0","ev":"ev","root":"r","properties":"props"}]]; off update:state-changed
+update.restart/0: invoke update:restart []; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+update.state/0: invoke update:state []; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+vaultConfig.onChange/1: on vaultConfig:changed -> listener[[{"id":"0-0-0-0-0","ev":"ev","root":"r","properties":"props"}]]; off vaultConfig:changed
+vaultConfig.read/2: invoke vaultConfig:read ["a0","a1"]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+vaultConfig.write/4: invoke vaultConfig:write ["a0","a1","a2",null]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+vaultLauncher.clearSynced/2: invoke vault-launcher:clear-synced ["a0","a1"]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+vaultLauncher.clearSyncedWorkspace/1: invoke vault-launcher:clear-synced-workspace ["a0"]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+vaultLauncher.create/1: invoke vault-launcher:create ["a0"]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+vaultLauncher.createWorkspace/1: invoke vault-launcher:create-workspace ["a0"]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+vaultLauncher.icons/0: invoke vault-launcher:icons []; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+vaultLauncher.listAll/0: invoke vault-launcher:list-all []; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+vaultLauncher.onChanged/1: on vault-launcher:changed -> listener[[{"id":"0-0-0-0-0","ev":"ev","root":"r","properties":"props"}]]; off vault-launcher:changed
+vaultLauncher.remove/2: invoke vault-launcher:remove ["a0","a1"]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+vaultLauncher.removeOrphan/1: invoke vault-launcher:remove-orphan ["a0"]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+vaultLauncher.removeWorkspace/1: invoke vault-launcher:remove-workspace ["a0"]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+vaultLauncher.reveal/2: invoke vault-launcher:reveal ["a0","a1"]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+vaultLauncher.revealWorkspace/1: invoke vault-launcher:reveal-workspace ["a0"]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+vaultLauncher.status/2: invoke vault-launcher:status ["a0","a1"]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+vaultLauncher.test/2: invoke vault-launcher:test ["a0","a1"]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+vaultLauncher.testWorkspace/1: invoke vault-launcher:test-workspace ["a0"]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+vaultLauncher.vaultApps/0: invoke vault-launcher:vault-apps []; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+vaultLauncher.workspaceIcons/0: invoke vault-launcher:workspace-icons []; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+vaultLauncher.workspaceStatus/1: invoke vault-launcher:workspace-status ["a0"]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+watch/2: send watch:subscribe [{"id":"0-0-0-0-0","root":"a0"}]; on watch:event -> listener[["ev"]]; off watch:event; send watch:unsubscribe ["0-0-0-0-0"]
+window.addVaultAndTake/4: invoke window:add-vault-and-take ["a0","a1","a2",null]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+window.closeOther/1: invoke window:close-other ["a0"]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+window.closeSelf/0: invoke window:close-self []; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+window.closeTabs/2: invoke window:close-tabs ["a0","a1"]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+window.duplicate/0: invoke window:duplicate []; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+window.filesPreview/1: invoke window:files-preview ["a0"]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+window.filesToNormal/0: invoke window:files-to-normal []; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+window.filesWide/1: invoke window:files-wide ["a0"]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+window.filesZoomMenu/1: invoke window:files-zoom-menu ["a0"]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+window.focusTab/2: invoke window:focus-tab ["a0","a1"]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+window.forgetClosed/1: invoke window:forget-closed ["a0"]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+window.hiddenWindows/0: invoke window:hidden-windows-now []; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+window.highlight/1: invoke window:highlight ["a0"]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+window.highlightTab/2: invoke window:highlight-tab ["a0","a1"]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+window.identity/0: invoke window:identity []; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+window.inboxToNewWindow/1: invoke window:inbox-to-new-window ["a0"]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+window.minimizedWindows/0: invoke window:minimized-windows-now []; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+window.moveInboxTo/2: invoke window:move-inbox-to ["a0","a1"]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+window.moveTab/5: invoke window:move-tab ["a0","a1","a2",null,null]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+window.moveTo/3: invoke window:move-to ["a0","a1","a2"]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+window.onFlush/1: (no IPC)
+window.onGlow/1: on window:glow -> listener[[{"id":"0-0-0-0-0","ev":"ev","root":"r","properties":"props"}]]; off window:glow
+window.onHiddenWindows/1: on window:hidden-windows -> listener[[{"id":"0-0-0-0-0","ev":"ev","root":"r","properties":"props"}]]; off window:hidden-windows
+window.onMinimizedWindows/1: on window:minimized-windows -> listener[[{"id":"0-0-0-0-0","ev":"ev","root":"r","properties":"props"}]]; off window:minimized-windows
+window.onTabs/1: (no IPC)
+window.onViews/1: (no IPC)
+window.open/1: invoke window:open ["a0"]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+window.openAlone/1: invoke window:open-alone ["a0"]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+window.openBehind/0: invoke window:open-behind []; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+window.openFiles/1: invoke window:open-files ["a0"]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+window.openFromFiles/1: invoke window:open-from-files ["a0"]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+window.openRecent/1: invoke window:open-recent ["a0"]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+window.openSet/1: invoke window:open-set ["a0"]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+window.pageClosed/1: invoke window:page-closed ["a0"]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+window.popOut/2: invoke window:pop-out ["a0","a1"]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+window.popOutTab/2: invoke window:pop-out-tab ["a0","a1"]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+window.raise/0: invoke window:raise []; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+window.removeSession/1: invoke window:remove-session ["a0"]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+window.removeSet/1: invoke window:remove-set ["a0"]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+window.renameSession/2: invoke window:rename-session ["a0","a1"]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+window.renameSet/2: invoke window:rename-set ["a0","a1"]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+window.restoreSession/1: invoke window:restore-session ["a0"]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+window.saveSession/2: invoke window:save-session ["a0","a1"]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+window.saveSet/1: invoke window:save-set ["a0"]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+window.setIdentity/1: invoke window:set-identity ["a0"]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+window.setName/2: invoke window:set-name ["a0","a1"]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+window.setRoots/2: invoke window:set-roots ["a0","a1"]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+window.setSessionTabs/2: invoke window:set-session-tabs ["a0","a1"]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+window.showWindow/1: invoke window:show ["a0"]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+window.tabAction/3: invoke window:tab-action ["a0","a1","a2"]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+window.tearOff/4: invoke window:tear-off ["a0","a1","a2",null]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+writeAsset/1: invoke fs:write-asset ["a0"]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}
+writeFile/1: invoke fs:write ["a0"]; => "answer"; !> {"code":"NOT_FOUND","message":"gone","path":"/p"}"
+`;

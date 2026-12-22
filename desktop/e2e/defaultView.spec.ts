@@ -1,0 +1,102 @@
+/**
+ * The saved default view, end to end (YAZ-1109, over YAZ-1104's seam): a folder may remember
+ * which of its views a fresh open STARTS on, as `folder_settings.defaultView` — one name, in
+ * the folder's own `.folder.md`, through its own door: the view tab's "Make default view" (YAZ-4585 D41).
+ *
+ * The distinction the whole arc turns on: the START persists, while which view is ACTIVE stays
+ * SESSION state (🔒 rule 4). So switching tabs still writes nothing at all, the saved name never
+ * reaches the main-owned state file the way `baseGroups` does (4C), and a relaunch opens on the
+ * saved view with nobody having clicked a tab.
+ *
+ * ONE test by design: the proof is the arc, and every step needs the state the previous one left.
+ * Driven through the REAL app over the committed encyclopedia fixture (`fixtures/bible-vault`) on
+ * `KPIs` — the folder whose settings list an Outline first, then a Table and a Board, over five
+ * pages, so "the first view" and "the saved view" are genuinely different.
+ *
+ * Same harness as folderColumns.spec.ts (temp `--user-data-dir`, a COPY of the fixture,
+ * `defaultview-` step screenshots).
+ */
+import { expect, test, type ElectronApplication, type Locator, type Page } from '@playwright/test'
+import { mkdtemp, readFile, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import path from 'node:path'
+import { parseFrontmatter, splitFrontmatter } from '../../shared/frontmatter'
+import { activeTab, appWindow, contents, copyVault, launchApp, openFolder, quitApp, readState, seededState, shoot, viewTabs } from './helpers'
+
+/** The committed encyclopedia. Copied per run; the source is never opened by the app. */
+const FIXTURE = path.join(__dirname, 'fixtures', 'bible-vault')
+const FOLDER = 'KPIs'
+
+let userData: string
+let vault: string
+let app: ElectronApplication
+let win: Page
+
+/** The one tab the pane calls active — `aria-selected`, which is all a reader has to go on. */
+const activeViewTab = (scope: Locator) => scope.locator('.view-tab__btn[role="tab"][aria-selected="true"]')
+
+const folderPath = () => path.join(vault, FOLDER)
+const settingsFile = () => path.join(folderPath(), '.folder.md')
+
+/**
+ * The folder's `folder_settings` AS WRITTEN, read off its `.folder.md`. Parsed rather than
+ * string-matched (folderColumns.spec.ts's idiom): the claim is that the name landed INSIDE the
+ * one key, and a `toContain` would pass on the word sitting anywhere in the file.
+ */
+async function settingsOnDisk(): Promise<{ defaultView?: string }> {
+  const { frontmatter } = splitFrontmatter(await readFile(settingsFile(), 'utf8'))
+  return (parseFrontmatter(frontmatter).properties.folder_settings ?? {}) as { defaultView?: string }
+}
+
+test.beforeAll(async () => {
+  userData = await mkdtemp(path.join(tmpdir(), 'defaultview-userdata-'))
+  vault = await copyVault(FIXTURE)
+})
+
+test.afterAll(async () => {
+  await app?.close().catch(() => undefined)
+  await Promise.all([userData, vault].filter(Boolean).map((dir) => rm(dir, { recursive: true, force: true })))
+})
+
+test('the saved START: picked on the view tab, kept in the settings file, honoured on the next open', async () => {
+  test.setTimeout(60_000) // two launches and a real quit inside the one arc
+
+  app = await launchApp({ userData, seedState: seededState(vault, null) })
+  win = await appWindow(app, 'w1')
+  await openFolder(win, folderPath())
+
+  // The first view the settings list is where every open starts until they say otherwise.
+  await expect(viewTabs(contents(win))).toHaveText(['Outline', 'Table', 'Board'])
+  await expect(activeViewTab(contents(win))).toHaveText('Outline')
+
+  // Switching is SESSION state (🔒 rule 4) and stays that way: the tab moves, the file does not.
+  await viewTabs(contents(win)).filter({ hasText: 'Table' }).click()
+  await expect(contents(win).locator('.view-table')).toBeVisible()
+  expect(await readFile(settingsFile(), 'utf8')).not.toContain('defaultView')
+
+  // The START goes through its OWN door instead — the view tab's right-click "Make default view" (YAZ-4585 D41), one
+  // `folder_settings` write (🔒 D3), never a views write.
+  await viewTabs(contents(win)).filter({ hasText: 'Table' }).click({ button: 'right' })
+  const make = win.getByRole('menuitemcheckbox', { name: 'Make default view' })
+  await expect(make).toHaveAttribute('aria-checked', 'false') // the settings name none yet: the first view
+  await make.click()
+  await expect.poll(async () => (await settingsOnDisk()).defaultView, { timeout: 10_000 }).toBe('Table')
+  await shoot(win, 'defaultview-01-picked')
+
+  await quitApp(app) // the REAL quit path: pending autosaves and the state write are flushed
+  // In the FOLDER'S settings, and only there: unlike a collapsed group (4C), the START is not
+  // session state, so the main-owned store never hears the name at all.
+  expect(JSON.stringify(await readState(userData))).not.toContain('defaultView')
+
+  app = await launchApp({ userData }) // NO re-seed: restore is whatever quit wrote
+  win = await appWindow(app, 'w1')
+  // The folder's tab is restored like any other, and mounts afresh.
+  await expect(activeTab(win)).toHaveText(FOLDER)
+  await expect(contents(win)).toBeVisible()
+  // The whole point, and nobody has clicked a tab: the folder OPENS on the saved view.
+  await expect(activeViewTab(contents(win))).toHaveText('Table')
+  await expect(contents(win).locator('.view-table')).toBeVisible()
+  await shoot(win, 'defaultview-02-opens-on-saved-view')
+
+  await quitApp(app)
+})

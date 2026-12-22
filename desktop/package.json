@@ -1,0 +1,71 @@
+{
+  "name": "desktop",
+  "private": true,
+  "author": "Smeet Patel <smeet.softwaredev@gmail.com>",
+  "homepage": "https://github.com/Smeetpatel171/SP-Docs",
+  "version": "0.4.4",
+  "description": "Smeet Docs — Electron shell (main + preload); the renderer is ../client",
+  "main": "out/main/index.js",
+  "scripts": {
+    "dev": "node ../tools/buildEngine.mjs && node ../tools/packDrawio.mjs && node ../tools/buildSpeller.mjs && node ../tools/buildShareViewer.mjs && electron-vite dev",
+    "build": "node ../tools/buildEngine.mjs && node ../tools/packDrawio.mjs && node ../tools/buildSpeller.mjs && electron-vite build && node ../tools/buildShareViewer.mjs"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.62.1",
+    "chokidar": "^4.0.3",
+    "electron": "45.5.0",
+    "electron-builder": "^26.15.3",
+    "electron-vite": "^5.0.0"
+  },
+  "build": {
+    "appId": "com.smeetpatel171.smeetdocs",
+    "productName": "Smeet Docs",
+    "directories": { "output": "dist-app" },
+    "files": ["out/**", "!node_modules/@typescript/**"],
+    "extraResources": [{ "from": "build/bin", "to": "bin" }, { "from": "build/icon.png", "to": "icon.png" }, { "from": "../share/dist/assets", "to": "share-viewer" }, { "from": "../skills/card-skill", "to": "card-skill" }],
+    "afterPack": "build/adhocSign.cjs",
+    "mac": {
+      "target": [
+        { "target": "dmg", "arch": ["arm64"] },
+        { "target": "dir", "arch": ["arm64"] }
+      ],
+      "identity": null,
+      "category": "public.app-category.productivity",
+      "icon": "build/icon.icns"
+    },
+    "win": {
+      "target": [{ "target": "nsis", "arch": ["x64"] }],
+      "icon": "build/icon.ico"
+    },
+    "linux": {
+      "executableName": "smeet-docs",
+      "maintainer": "Smeet Patel <smeet.softwaredev@gmail.com>",
+      "target": [
+        { "target": "tar.gz" },
+        { "target": "deb" },
+        { "target": "AppImage" }
+      ],
+      "icon": "build/icon.png",
+      "category": "Office",
+      "desktop": {
+        "entry": {
+          "Name": "Smeet Docs",
+          "MimeType": "x-scheme-handler/yaseendocs;x-scheme-handler/yaseendraw;text/markdown;"
+        }
+      }
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "artifactName": "${productName}-${version}-win-x64-setup.${ext}"
+    },
+    "dmg": { "artifactName": "${productName}-${version}-arm64.dmg" },
+    "protocols": [{ "name": "Smeet Docs", "schemes": ["yaseendocs", "yaseendraw"] }],
+    "fileAssociations": [
+      { "ext": ["md", "markdown"], "name": "Markdown", "role": "Editor", "rank": "Alternate" },
+      { "ext": ["excalidraw"], "name": "Excalidraw Drawing", "role": "Editor", "rank": "Owner" },
+      { "ext": ["drawio"], "name": "draw.io Diagram", "role": "Editor", "rank": "Owner" }
+    ]
+  }
+}
