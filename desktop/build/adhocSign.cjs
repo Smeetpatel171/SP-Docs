@@ -9,7 +9,7 @@
 //
 // But an ad-hoc identity is the bundle's cdhash, new on every build, and macOS keys each privacy
 // permission to that identity: every update looked like a new app and asked again (YAZ-2976 D1).
-// So the seal uses the free self-signed certificate "Yaseen Local Signing" (made for YAZ-2770)
+// So the seal uses the Smeet Docs self-signed release certificate
 // when the keychain has it: every build then has the identity
 // `identifier "com.smeetpatel171.smeetdocs" and certificate leaf = H"…"`, the permissions stay, and
 // the updater accepts only a build that meets it. Without the certificate it falls back to ad-hoc
@@ -52,7 +52,7 @@ function hasIdentity(name) {
  * ships an ad-hoc build (YAZ-2976 S27).
  */
 function signIdentity(env, has = hasIdentity) {
-  const name = env.MAC_SIGN_IDENTITY || 'Yaseen Local Signing'
+  const name = env.MAC_SIGN_IDENTITY || 'Smeet Docs Local Signing'
   if (has(name)) return name
   if (env.REQUIRE_SIGN_IDENTITY === '1') throw new Error(`No code signing certificate "${name}" in the keychain, and REQUIRE_SIGN_IDENTITY=1.`)
   console.warn(`warning: no code signing certificate "${name}" in the keychain. This build is ad-hoc: macOS asks for each permission again after an update to it, and the updater refuses it.`)

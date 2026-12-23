@@ -7,8 +7,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 /** The dmg electron-builder wrote: `build.dmg.artifactName` in `desktop/package.json`, filled in. */
-export function dmgPath(desktopDir, build, version) {
-  const name = build.dmg.artifactName.replaceAll('${productName}', build.productName).replaceAll('${version}', version)
+export function dmgPath(desktopDir, build, version, arch) {
+  const name = build.dmg.artifactName.replaceAll('${productName}', build.productName).replaceAll('${version}', version).replaceAll('${arch}', arch)
   return join(desktopDir, build.directories.output, name)
 }
 

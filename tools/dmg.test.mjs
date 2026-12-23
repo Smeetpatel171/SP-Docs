@@ -8,7 +8,8 @@ import { detach, dmgPath, lzmaDmg } from './lib/dmg.mjs'
 describe('dmgPath', () => {
   it("names the dmg electron-builder wrote from desktop/package.json's own build config", () => {
     const { build } = JSON.parse(readFileSync(new URL('../desktop/package.json', import.meta.url), 'utf8'))
-    expect(dmgPath('/repo/desktop', build, '0.9.27')).toBe(join('/repo/desktop', 'dist-app', 'Smeet Docs-0.9.27-arm64.dmg'))
+    expect(dmgPath('/repo/desktop', build, '0.9.27', 'arm64')).toBe(join('/repo/desktop', 'dist-app', 'Smeet Docs-0.9.27-arm64.dmg'))
+    expect(dmgPath('/repo/desktop', build, '0.9.27', 'x64')).toBe(join('/repo/desktop', 'dist-app', 'Smeet Docs-0.9.27-x64.dmg'))
   })
 })
 

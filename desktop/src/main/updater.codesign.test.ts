@@ -90,6 +90,7 @@ describe.skipIf(process.platform !== 'darwin')('a download end to end (real hdiu
       bundle: app,
       version: '1.0.12',
       platform: 'darwin',
+      arch: 'arm64',
       isPackaged: true,
       feed: 'https://feed.test/releases',
       pid: process.pid,

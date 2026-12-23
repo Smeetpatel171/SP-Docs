@@ -16,12 +16,14 @@ import { fileURLToPath } from 'node:url'
 const desktop = resolve(dirname(fileURLToPath(import.meta.url)), '..', 'desktop')
 const source = join(desktop, 'build', 'speller.swift')
 const out = join(desktop, 'build', 'bin', 'speller')
-/** The oldest macOS the helper runs on: Electron 43's own (`LSMinimumSystemVersion` 12.0). Without it swiftc uses the build Mac's version (YAZ-4464 S3). */
-const target = 'arm64-apple-macos12.0'
-
 if (process.platform !== 'darwin') process.exit(0)
+// Match the architecture of the Mac application packaged on this runner.
+const arch = process.arch === 'x64' ? 'x86_64' : 'arm64'
+const target = `${arch}-apple-macos12.0`
 const built = existsSync(out) ? statSync(out).mtimeMs : 0
-if (built >= statSync(source).mtimeMs && built >= statSync(fileURLToPath(import.meta.url)).mtimeMs) process.exit(0)
+if (built >= statSync(source).mtimeMs && built >= statSync(fileURLToPath(import.meta.url)).mtimeMs) {
+  if (spawnSync('lipo', [out, '-verify_arch', arch]).status === 0) process.exit(0)
+}
 
 const run = spawnSync('swiftc', ['-O', '-target', target, source, '-o', out], { stdio: 'inherit' })
 if (run.status !== 0) {

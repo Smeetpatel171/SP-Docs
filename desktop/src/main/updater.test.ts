@@ -34,7 +34,7 @@ afterEach(async () => {
   await rm(dir, { recursive: true, force: true })
 })
 
-const release = (tag: string, assets: Array<{ name: string; digest?: string | null }> = [{ name: `Yaseen.Docs-${tag.replace(/^v/, '')}-arm64.dmg`, digest: `sha256:${SHA}` }]) => ({
+const release = (tag: string, assets: Array<{ name: string; digest?: string | null }> = [{ name: `Smeet.Docs-${tag.replace(/^v/, '')}-arm64.dmg`, digest: `sha256:${SHA}` }]) => ({
   tag_name: tag,
   name: `Smeet Docs ${tag}`,
   published_at: '2026-10-17T12:00:00Z',
@@ -69,6 +69,7 @@ function fake(opts: { latest?: unknown; list?: unknown; requirement?: string | E
     bundle,
     version: '1.0.12',
     platform: 'darwin',
+    arch: 'arm64',
     isPackaged: true,
     feed: FEED,
     pid: 4242,
@@ -112,12 +113,22 @@ describe('newer / compareVersions', () => {
 })
 
 describe('pickAsset (S2)', () => {
+  it('takes the Intel DMG when both Mac architectures are available', () => {
+    const digest = `sha256:${SHA}`
+    const both = release('v1.0.13', [
+      { name: 'Smeet.Docs-1.0.13-arm64.dmg', digest },
+      { name: 'Smeet.Docs-1.0.13-x64.dmg', digest },
+    ])
+    expect(pickAsset(both, 'x64')).toEqual({ url: 'https://dl.test/Smeet.Docs-1.0.13-x64.dmg', sha256: SHA })
+    expect(pickAsset(release('v1.0.13'), 'x64')).toBeNull()
+  })
+
   it('takes the -arm64.dmg with a sha256 digest, and nothing else', () => {
-    expect(pickAsset(release('v1.0.13'))).toEqual({ url: 'https://dl.test/Yaseen.Docs-1.0.13-arm64.dmg', sha256: SHA })
-    expect(pickAsset(release('v1.0.13', [{ name: 'Yaseen.Docs-1.0.13-arm64.dmg', digest: null }]))).toBeNull()
-    expect(pickAsset(release('v1.0.13', [{ name: 'Yaseen.Docs-1.0.13-arm64.dmg' }]))).toBeNull()
-    expect(pickAsset(release('v1.0.13', [{ name: 'Yaseen.Docs-1.0.13-win-x64-setup.exe', digest: `sha256:${SHA}` }, { name: 'Yaseen.Docs-1.0.13-arm64.dmg.blockmap', digest: `sha256:${SHA}` }]))).toBeNull()
-    expect(pickAsset({ ...release('v1.0.13'), assets: undefined })).toBeNull()
+    expect(pickAsset(release('v1.0.13'), 'arm64')).toEqual({ url: 'https://dl.test/Smeet.Docs-1.0.13-arm64.dmg', sha256: SHA })
+    expect(pickAsset(release('v1.0.13', [{ name: 'Smeet.Docs-1.0.13-arm64.dmg', digest: null }]), 'arm64')).toBeNull()
+    expect(pickAsset(release('v1.0.13', [{ name: 'Smeet.Docs-1.0.13-arm64.dmg' }]), 'arm64')).toBeNull()
+    expect(pickAsset(release('v1.0.13', [{ name: 'Smeet.Docs-1.0.13-win-x64-setup.exe', digest: `sha256:${SHA}` }, { name: 'Smeet.Docs-1.0.13-arm64.dmg.blockmap', digest: `sha256:${SHA}` }]), 'arm64')).toBeNull()
+    expect(pickAsset({ ...release('v1.0.13'), assets: undefined }, 'arm64')).toBeNull()
   })
 })
 
@@ -144,8 +155,8 @@ describe('check', () => {
   })
 
   it.each([
-    ['no -arm64.dmg', [{ name: 'Yaseen.Docs-1.0.13-win-x64-setup.exe', digest: `sha256:${SHA}` }]],
-    ['a null digest', [{ name: 'Yaseen.Docs-1.0.13-arm64.dmg', digest: null }]],
+    ['no -arm64.dmg', [{ name: 'Smeet.Docs-1.0.13-win-x64-setup.exe', digest: `sha256:${SHA}` }]],
+    ['a null digest', [{ name: 'Smeet.Docs-1.0.13-arm64.dmg', digest: null }]],
   ])('S2: a newer release with %s is ignored: idle, nothing fetched but the check', async (_case, assets) => {
     const { updater, calls, fetched, states } = fake({ latest: release('v1.0.13', assets) })
     await expect(updater.check()).resolves.toEqual({ kind: 'idle' })
@@ -159,7 +170,6 @@ describe('check', () => {
   })
 
   it.each<[string, Partial<UpdaterHost> | ((h: { bundle: string; dir: string }) => Promise<Partial<UpdaterHost>>), string | Error | undefined]>([
-    ['Windows (D3)', { platform: 'win32' }, undefined],
     ['an unpackaged run', { isPackaged: false }, undefined],
     ['a copy on the mounted .dmg', { bundle: '/Volumes/Smeet Docs 1.0.12-arm64/Smeet Docs.app' }, undefined],
     ['App Translocation', { bundle: '/private/var/folders/xy/T/AppTranslocation/0A1B/d/Smeet Docs.app' }, undefined],
@@ -182,6 +192,16 @@ describe('check', () => {
     expect(calls.filter(([f]) => f !== '/usr/bin/codesign')).toEqual([]) // at most the `codesign -d` of S13
   })
 
+  it('offers a manual Windows update when a Windows installer is present', async () => {
+    const { updater, fetched, calls } = fake({
+      overrides: { platform: 'win32', arch: 'x64' },
+      latest: release('v1.0.13', [{ name: 'Smeet.Docs-1.0.13-win-x64-setup.exe' }]),
+    })
+    await expect(updater.check()).resolves.toEqual({ kind: 'manual', version: '1.0.13' })
+    expect(fetched).toEqual([`${FEED}/latest`])
+    expect(calls).toEqual([])
+  })
+
   it('S8, S11: downloads to .part, checks the sha256, mounts out of sight, verifies against our requirement, stages with ditto, then cleans up → ready', async () => {
     const updates = join(userData, 'updates')
     await mkdir(updates, { recursive: true })
@@ -191,7 +211,7 @@ describe('check', () => {
     await expect(updater.check()).resolves.toEqual({ kind: 'downloading', version: '1.0.13' })
     await until(updater, 'ready')
     expect(states).toEqual([{ kind: 'downloading', version: '1.0.13' }, { kind: 'ready', version: '1.0.13' }])
-    expect(fetched).toEqual([`${FEED}/latest`, 'https://dl.test/Yaseen.Docs-1.0.13-arm64.dmg'])
+    expect(fetched).toEqual([`${FEED}/latest`, 'https://dl.test/Smeet.Docs-1.0.13-arm64.dmg'])
     const mount = calls[1][1][5]
     expect(mount).toMatch(/smeet-docs-update-/)
     expect(calls).toEqual([
@@ -326,7 +346,7 @@ describe('check', () => {
     release_()
     await until(updater, 'ready')
     await expect(updater.check()).resolves.toEqual({ kind: 'ready', version: '1.0.13' })
-    expect(fetched).toEqual([`${FEED}/latest`, 'https://dl.test/Yaseen.Docs-1.0.13-arm64.dmg'])
+    expect(fetched).toEqual([`${FEED}/latest`, 'https://dl.test/Smeet.Docs-1.0.13-arm64.dmg'])
   })
 })
 

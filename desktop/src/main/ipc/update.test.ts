@@ -31,6 +31,7 @@ function setup(overrides: Partial<UpdaterHost> = {}) {
     bundle: '/Applications/Smeet Docs.app',
     version: '2.10',
     platform: 'linux',
+    arch: 'arm64',
     isPackaged: true,
     feed: FEED,
     pid: 1,

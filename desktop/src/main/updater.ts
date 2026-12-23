@@ -9,7 +9,7 @@ import { compareVersions, newer, shortVersion } from '@shared/versions'
 
 /**
  * The updater (YAZ-2976 D2): GitHub Releases, no new dependency. A check reads `releases/latest`;
- * a newer tag with a `-arm64.dmg` that has a `digest` downloads in the background (D6) to
+ * a newer tag with a DMG for the running Mac's architecture and a `digest` downloads in the background (D6) to
  * `<userData>/updates/<version>.dmg.part` through a sha256 tap (S8, S9), mounts read-only and out of
  * Finder's sight, checks the app inside against THIS app's designated requirement (S10: only a build
  * the same certificate signed passes, D1), and `ditto`s it beside the running bundle as
@@ -51,6 +51,7 @@ export interface UpdaterHost {
   bundle: string
   version: string
   platform: NodeJS.Platform
+  arch: NodeJS.Architecture
   isPackaged: boolean
   /** `SMEET_DOCS_UPDATE_FEED`: the fake feed of a dev or e2e run (S7). */
   feed: string | undefined
@@ -90,8 +91,8 @@ interface GithubRelease {
 export { compareVersions, newer, shortVersion }
 
 /** The Mac `.dmg` with GitHub's `sha256:<hex>` digest; none → the release is not ready yet (S2). */
-export function pickAsset(release: GithubRelease): { url: string; sha256: string } | null {
-  const asset = release.assets?.find((a) => a.name.endsWith('-arm64.dmg') && typeof a.digest === 'string' && a.digest.startsWith('sha256:'))
+export function pickAsset(release: GithubRelease, arch: NodeJS.Architecture): { url: string; sha256: string } | null {
+  const asset = release.assets?.find((a) => a.name.endsWith(`-${arch}.dmg`) && typeof a.digest === 'string' && a.digest.startsWith('sha256:'))
   return asset === undefined ? null : { url: asset.browser_download_url, sha256: asset.digest!.slice('sha256:'.length).toLowerCase() }
 }
 
@@ -257,11 +258,15 @@ export function createUpdater(host: UpdaterHost, onState: (state: UpdateState) =
     const version = shortVersion(release.tag_name)
     // S1. A pre-release tag (`1.0.14-beta.1`) is never an update: `compareVersions` would rank it above 1.0.14.
     if (version.includes('-') || !newer(version, host.version)) return state
+    if (host.platform === 'win32') {
+      if (release.assets?.some((asset) => asset.name.endsWith('-win-x64-setup.exe'))) set({ kind: 'manual', version })
+      return state
+    }
     if (version === refused) {
       set({ kind: 'manual', version })
       return state
     }
-    const asset = pickAsset(release)
+    const asset = pickAsset(release, host.arch)
     if (asset === null) return state // S2: CI still builds it; the next check finds it
     const requirement = await canInstall()
     if (requirement === null) {

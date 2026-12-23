@@ -7,7 +7,7 @@ describe('packConfig', () => {
     expect(short).toBe('2.10')
     expect(config.mac.bundleShortVersion).toBe('2.10')
     expect(config.extraMetadata.version).toBe('2.10.0')
-    expect(config.dmg.artifactName).toBe('${productName}-2.10-arm64.dmg')
+    expect(config.dmg.artifactName).toBe('${productName}-2.10-${arch}.dmg')
     expect(config.nsis.artifactName).toBe('${productName}-2.10-win-x64-setup.${ext}')
     expect(config.linux.artifactName).toBe('${productName}-2.10-linux-${arch}.${ext}')
   })

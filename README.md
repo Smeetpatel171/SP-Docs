@@ -5,7 +5,7 @@
 <p align="center">
   <a href="https://github.com/Smeetpatel171/SP-Docs/releases/latest"><img src="https://img.shields.io/github/v/release/Smeetpatel171/SP-Docs?label=version" alt="The newest version"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-green" alt="MIT license"></a>
-  <img src="https://img.shields.io/badge/platform-Mac%20(Apple%20Silicon)%20%C2%B7%20Windows%20(x64)-blue" alt="Mac with Apple Silicon, and Windows 64-bit">
+  <img src="https://img.shields.io/badge/platform-macOS%20%C2%B7%20Windows-blue" alt="Mac with Apple Silicon or Intel, and Windows 64-bit">
 </p>
 
 <p align="center">
@@ -229,11 +229,11 @@ No. It is free, with the [MIT license](LICENSE).
 The app is not signed with a paid certificate from Apple or Microsoft. You allow it one time, and then it starts like each other app.
 
 **What is not there yet?**<br>
-A phone app, a Linux build, a build for Intel Macs, automatic installs on Windows, and live editing with other people. The command for agents is for the Mac only.
+A native phone app, a Linux release, automatic installs on Windows, and live editing with other people. The command for agents is for the Mac only.
 
 ## The download
 
-[**Download the newest release**](https://github.com/Smeetpatel171/SP-Docs/releases/latest). The app needs a Mac with Apple Silicon and macOS 12 or later, or a 64-bit Windows computer.
+[**Download the newest release**](https://github.com/Smeetpatel171/SP-Docs/releases/latest). Choose the `arm64.dmg` for an Apple Silicon Mac, the `x64.dmg` for an Intel Mac, or the `win-x64-setup.exe` for 64-bit Windows.
 
 On a Mac:
 

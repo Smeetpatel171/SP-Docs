@@ -1,7 +1,4 @@
-# Release build: on a `v*` tag push (or manual dispatch with a tag), build the Mac dmg on a
-# macOS runner and the Windows installer on a Windows runner, then attach both to the
-# GitHub release for that tag (creating the release if it does not exist yet). The Mac app is signed with
-# the self-signed certificate from the repo secrets (YAZ-2976 D1); without them the Mac job fails.
+# Build on native desktop runners and publish one release once all installers are ready.
 name: release
 
 on:
@@ -10,8 +7,12 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Existing tag to build and attach assets to (e.g. v0.9.12)'
+        description: 'Existing release tag to build (e.g. v3.12)'
         required: true
+
+concurrency:
+  group: desktop-release-${{ github.event.inputs.tag || github.ref_name }}
+  cancel-in-progress: false
 
 permissions:
   contents: read
@@ -64,30 +65,24 @@ jobs:
   build:
     needs: validate
     timeout-minutes: 30
-    permissions:
-      contents: write # Required by the release upload; checkout does not retain this token.
     strategy:
       fail-fast: false
       matrix:
         include:
-          - os: macos-latest
+          - os: macos-15
             script: desktop:build
-            glob: desktop/dist-app/*.dmg
+            artifact: mac-apple-silicon
+            glob: desktop/dist-app/*-arm64.dmg
+            mac_arch: arm64
+          - os: macos-15-intel
+            script: desktop:build
+            artifact: mac-intel
+            glob: desktop/dist-app/*-x64.dmg
+            mac_arch: x86_64
           - os: windows-latest
             script: desktop:build:win
-            glob: desktop/dist-app/*.exe
-          - os: ubuntu-latest
-            script: desktop:build:linux
-            glob: |
-              desktop/dist-app/*-linux-*.tar.gz
-              desktop/dist-app/*-linux-*.deb
-              desktop/dist-app/*-linux-*.AppImage
-          - os: ubuntu-24.04-arm
-            script: desktop:build:linux
-            glob: |
-              desktop/dist-app/*-linux-*.tar.gz
-              desktop/dist-app/*-linux-*.deb
-              desktop/dist-app/*-linux-*.AppImage
+            artifact: windows-x64
+            glob: desktop/dist-app/*-win-x64-setup.exe
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -104,10 +99,9 @@ jobs:
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: engine/packages/*/dist
-          key: engine-${{ runner.os }}-${{ hashFiles('engine/package.json', 'engine/yarn.lock', 'engine/tsconfig.json', 'engine/.env.development', 'engine/.env.production', 'engine/scripts/**', 'engine/packages/tsconfig.base.json', 'engine/packages/utils/**', 'engine/packages/common/**', 'engine/packages/math/**', 'engine/packages/fractional-indexing/**', 'engine/packages/element/**', 'engine/packages/excalidraw/**') }}
+          key: engine-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('engine/package.json', 'engine/yarn.lock', 'engine/tsconfig.json', 'engine/.env.development', 'engine/.env.production', 'engine/scripts/**', 'engine/packages/tsconfig.base.json', 'engine/packages/utils/**', 'engine/packages/common/**', 'engine/packages/math/**', 'engine/packages/fractional-indexing/**', 'engine/packages/element/**', 'engine/packages/excalidraw/**') }}
       - run: npm ci
-      # The free self-signed certificate "Yaseen Local Signing" (YAZ-2976 D1, made for YAZ-2770), from two
-      # repo secrets, in a temporary keychain. `desktop/build/adhocSign.cjs` signs the Mac app with it.
+      # The Smeet Docs certificate is shared by both Mac builds so updates keep a stable signing identity.
       - name: Import the signing certificate
         if: runner.os == 'macOS'
         env:
@@ -132,16 +126,13 @@ jobs:
           # Without this, codesign shows a window that asks for the key, and the job hangs.
           security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN" > /dev/null
           # The temporary keychain goes first in the search list, so codesign finds the certificate.
-          security list-keychains -d user -s "$KEYCHAIN" $(security list-keychains -d user | tr -d '"')
+          previous_keychains=()
+          while IFS= read -r keychain; do
+            previous_keychains+=("$keychain")
+          done < <(security list-keychains -d user | sed -E 's/^[[:space:]]*"([^"]*)"$/\1/')
+          security list-keychains -d user -s "$KEYCHAIN" "${previous_keychains[@]}"
           rm -f "$RUNNER_TEMP/cert.p12"
           security find-identity -p codesigning "$KEYCHAIN"
-      - name: Add swap for Linux release build
-        if: runner.os == 'Linux'
-        run: |
-          sudo fallocate -l 4G /tmp/ci-swapfile
-          sudo chmod 600 /tmp/ci-swapfile
-          sudo mkswap /tmp/ci-swapfile
-          sudo swapon /tmp/ci-swapfile
       - run: npm run ${{ matrix.script }}
         env:
           # electron-builder signs nothing itself (`mac.identity: null`): `adhocSign.cjs` signs the Mac app. Windows stays unsigned.
@@ -149,18 +140,26 @@ jobs:
           # A Mac build without the certificate fails instead of falling back to ad-hoc (YAZ-2976 S27).
           REQUIRE_SIGN_IDENTITY: ${{ runner.os == 'macOS' && '1' || '0' }}
           # Monaco (the code tab, YAZ-3438) needs more build heap than Node's default on the hosted runners.
-          NODE_OPTIONS: ${{ runner.os == 'Linux' && '--max-old-space-size=5120' || '--max-old-space-size=6144' }}
-      - name: Show the signature
+          NODE_OPTIONS: --max-old-space-size=6144
+      - name: Verify the Mac installer
         if: runner.os == 'macOS'
-        run: codesign -d -r- "desktop/dist-app/mac-arm64/Smeet Docs.app"
-      # The spell checker helper (YAZ-4464 S4) ships in the packed app, is signed with the app's certificate, and answers there.
-      - name: Check the packed spell checker helper
-        if: runner.os == 'macOS'
+        env:
+          MAC_ARCH: ${{ matrix.mac_arch }}
         run: |
           set -euo pipefail
-          APP="desktop/dist-app/mac-arm64/Smeet Docs.app"
+          shopt -s nullglob
+          DMG_ARCH="${MAC_ARCH/x86_64/x64}"
+          images=(desktop/dist-app/*-"$DMG_ARCH".dmg)
+          test "${#images[@]}" = 1
+          MOUNT="$(mktemp -d "$RUNNER_TEMP/smeet-docs-mount.XXXXXX")"
+          hdiutil attach "${images[0]}" -readonly -nobrowse -noautoopen -mountpoint "$MOUNT"
+          trap 'hdiutil detach "$MOUNT" || hdiutil detach -force "$MOUNT"' EXIT
+          APP="$MOUNT/Smeet Docs.app"
           SPELLER="$APP/Contents/Resources/bin/speller"
+          lipo "$APP/Contents/MacOS/Smeet Docs" -verify_arch "$MAC_ARCH"
+          lipo "$SPELLER" -verify_arch "$MAC_ARCH"
           codesign --verify --deep --strict "$APP"
+          codesign -d -r- "$APP"
           codesign --verify --strict "$SPELLER"
           SIGNED="$(codesign -dv "$SPELLER" 2>&1)"
           echo "$SIGNED"
@@ -168,13 +167,64 @@ jobs:
           ANSWER="$(printf 'relavent\n' | "$SPELLER")"
           echo "speller: relavent -> $ANSWER"
           grep -qF '["relevant"' <<< "$ANSWER"
-      - uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          tag_name: ${{ needs.validate.outputs.tag }}
-          files: ${{ matrix.glob }}
-          fail_on_unmatched_files: true
+          name: desktop-${{ matrix.artifact }}
+          path: ${{ matrix.glob }}
+          if-no-files-found: error
+          compression-level: 0
+          overwrite: true
       - name: Delete the temporary keychain
         if: always() && runner.os == 'macOS'
         run: |
           rm -f "$RUNNER_TEMP/cert.p12"
           security delete-keychain "$RUNNER_TEMP/signing.keychain-db" || true
+
+  publish:
+    needs: [validate, build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: desktop-*
+          path: installers
+          merge-multiple: true
+      - name: Publish the desktop installers
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ needs.validate.outputs.tag }}
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          arm=(installers/*-arm64.dmg)
+          intel=(installers/*-x64.dmg)
+          win=(installers/*-win-x64-setup.exe)
+          test "${#arm[@]}" = 1
+          test "${#intel[@]}" = 1
+          test "${#win[@]}" = 1
+
+          NOTES="$RUNNER_TEMP/release-notes.md"
+          cat > "$NOTES" <<'EOF'
+          ## Desktop downloads
+
+          - **Mac with Apple Silicon (M-series)** — the `arm64.dmg` disk image
+          - **Mac with an Intel processor** — the `x64.dmg` disk image
+          - **Windows 64-bit** — the `win-x64-setup.exe` installer
+
+          The Mac builds use a Smeet Docs self-signed certificate and are not Apple-notarized. The Windows installer is unsigned.
+          EOF
+
+          if draft="$(gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft 2>/dev/null)"; then
+            if [[ "$draft" == true ]]; then
+              gh release upload "$RELEASE_TAG" "${arm[0]}" "${intel[0]}" "${win[0]}" --repo "$GITHUB_REPOSITORY" --clobber
+              gh release edit "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --draft=false --latest
+            fi
+          else
+            gh release create "$RELEASE_TAG" "${arm[0]}" "${intel[0]}" "${win[0]}" \
+              --repo "$GITHUB_REPOSITORY" --verify-tag --latest \
+              --title "Smeet Docs ${RELEASE_TAG#v}" --notes-file "$NOTES"
+          fi

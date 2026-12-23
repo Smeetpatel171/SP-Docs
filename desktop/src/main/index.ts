@@ -426,6 +426,7 @@ const updater = createUpdater(
     bundle: HOST_BUNDLE_PATH,
     version: shortVersion(app.getVersion()),
     platform: process.platform,
+    arch: process.arch,
     isPackaged: app.isPackaged,
     feed: process.env.SMEET_DOCS_UPDATE_FEED,
     pid: process.pid,

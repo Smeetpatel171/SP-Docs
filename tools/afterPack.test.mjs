@@ -47,7 +47,7 @@ const { signIdentity } = createRequire(import.meta.url)('../desktop/build/adhocS
 
 describe('signIdentity (YAZ-2976 D1, S27)', () => {
   it('signs with the certificate when the keychain has it, named by MAC_SIGN_IDENTITY or by default', () => {
-    expect(signIdentity({}, (n) => n === 'Yaseen Local Signing')).toBe('Yaseen Local Signing')
+    expect(signIdentity({}, (n) => n === 'Smeet Docs Local Signing')).toBe('Smeet Docs Local Signing')
     expect(signIdentity({ MAC_SIGN_IDENTITY: 'Other' }, (n) => n === 'Other')).toBe('Other')
   })
 
@@ -65,6 +65,6 @@ describe('signIdentity (YAZ-2976 D1, S27)', () => {
 
   it('throws instead when REQUIRE_SIGN_IDENTITY is 1: a release never ships an ad-hoc build', () => {
     expect(() => signIdentity({ REQUIRE_SIGN_IDENTITY: '1' }, () => false)).toThrow(/REQUIRE_SIGN_IDENTITY/)
-    expect(signIdentity({ REQUIRE_SIGN_IDENTITY: '1' }, () => true)).toBe('Yaseen Local Signing')
+    expect(signIdentity({ REQUIRE_SIGN_IDENTITY: '1' }, () => true)).toBe('Smeet Docs Local Signing')
   })
 })

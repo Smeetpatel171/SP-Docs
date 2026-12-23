@@ -25,10 +25,7 @@
     "extraResources": [{ "from": "build/bin", "to": "bin" }, { "from": "build/icon.png", "to": "icon.png" }, { "from": "../share/dist/assets", "to": "share-viewer" }, { "from": "../skills/card-skill", "to": "card-skill" }],
     "afterPack": "build/adhocSign.cjs",
     "mac": {
-      "target": [
-        { "target": "dmg", "arch": ["arm64"] },
-        { "target": "dir", "arch": ["arm64"] }
-      ],
+      "target": ["dmg", "dir"],
       "identity": null,
       "category": "public.app-category.productivity",
       "icon": "build/icon.icns"
@@ -60,7 +57,7 @@
       "allowToChangeInstallationDirectory": true,
       "artifactName": "${productName}-${version}-win-x64-setup.${ext}"
     },
-    "dmg": { "artifactName": "${productName}-${version}-arm64.dmg" },
+    "dmg": { "artifactName": "${productName}-${version}-${arch}.dmg" },
     "protocols": [{ "name": "Smeet Docs", "schemes": ["yaseendocs", "yaseendraw"] }],
     "fileAssociations": [
       { "ext": ["md", "markdown"], "name": "Markdown", "role": "Editor", "rank": "Alternate" },

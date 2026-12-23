@@ -46,7 +46,7 @@ await pack({
 })
 if (args.includes('--mac')) {
   const { build } = JSON.parse(readFileSync(join(root, 'desktop', 'package.json'), 'utf8'))
-  const dmg = dmgPath(join(root, 'desktop'), build, short)
+  const dmg = dmgPath(join(root, 'desktop'), build, short, process.arch)
   lzmaDmg(dmg, `${build.productName}.app`)
   console.log(`lzma dmg: ${dmg}`)
 }
